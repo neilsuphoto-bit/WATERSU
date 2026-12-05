@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>润鑫水族 - 智能系统 V9.1 (QR码云端对账版)</title>
+    <title>润鑫水族 - 智能系统 V9.2 (QR自扫防印出修复版)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -343,7 +343,7 @@
     <div id="system-nav" class="max-w-[210mm] mx-auto mb-4 bg-gray-900 text-white rounded-lg p-3 flex flex-wrap justify-between items-center shadow-lg gap-2 no-print">
         <div class="flex items-center gap-2">
             <i class="fa-solid fa-industry text-blue-400"></i>
-            <span class="font-bold tracking-wider">RUNXIN ERP <span class="text-xs text-blue-300 bg-blue-900/60 px-1.5 py-0.5 rounded ml-1">V9.1 QR碼雲端版</span></span>
+            <span class="font-bold tracking-wider">RUNXIN ERP <span class="text-xs text-blue-300 bg-blue-900/60 px-1.5 py-0.5 rounded ml-1">V9.2 雲端升級版</span></span>
         </div>
         <div class="flex flex-wrap gap-1">
             <button onclick="switchTab('dashboard')" class="nav-btn px-3 py-2 rounded text-sm font-bold bg-blue-600 text-white transition hover:bg-blue-500" data-tab="dashboard"><i class="fa-solid fa-house mr-1"></i> 首頁</button>
@@ -517,10 +517,10 @@
                         <h1 class="text-4xl font-bold text-gray-900 tracking-wider" id="doc-title">INVOICE</h1>
                         <p class="text-gray-500 mt-1 uppercase tracking-widest font-bold text-lg" id="doc-subtitle">请款单 (汇总)</p>
                     </div>
-                    <!-- 手機掃碼自動下載電子檔 QR Code -->
-                    <div id="doc-qr-box" class="doc-qr-box" title="手機掃描即可下載電子檔 PDF">
+                    <!-- 僅供內部螢幕自掃的 QR Code (加上 no-print，PDF/JPG 與客戶端檢視皆自動隱藏) -->
+                    <div id="doc-qr-box" class="doc-qr-box no-print border-indigo-200 bg-indigo-50/40" title="僅供自己手機掃描存檔，輸出 PDF/JPG 與傳給客戶時不會顯示">
                         <canvas id="doc-qr-canvas" width="76" height="76"></canvas>
-                        <span id="doc-qr-caption" class="text-[9px] text-gray-500 font-bold mt-0.5 leading-none">掃碼存PDF</span>
+                        <span id="doc-qr-caption" class="text-[9px] text-indigo-600 font-bold mt-0.5 leading-none">僅自掃・不印出</span>
                     </div>
                 </div>
                 <div class="text-right w-1/2">
@@ -1082,7 +1082,16 @@
         function autoResize(el) {
             if (!el) return;
             el.style.height = 'auto';
-            el.style.height = el.scrollHeight + 'px';
+            // 若元素目前在隱藏頁籤內，scrollHeight 會為 0，必須還原預設高度以免文字框被壓縮消失
+            if (el.scrollHeight > 0) {
+                el.style.height = el.scrollHeight + 'px';
+            } else {
+                el.style.height = '';
+            }
+        }
+
+        function resizeAllInvoiceTextareas() {
+            document.querySelectorAll('#invoice-preview textarea').forEach(el => autoResize(el));
         }
 
         // 自動產生不重複的單據編號 (請款單 IV-YYYYMMDD-01，出貨單 DN-YYYYMMDD-01)
@@ -1283,7 +1292,7 @@
                 });
                 canvas.style.width = '76px';
                 canvas.style.height = '76px';
-                if (caption) caption.textContent = '掃碼存PDF';
+                if (caption) caption.textContent = '僅自掃・不印出';
             } catch (e) {
                 console.error('QR render error:', e);
             }
@@ -1611,6 +1620,8 @@
             document.querySelector(`.nav-btn[data-tab="${tabName}"]`).className = "nav-btn px-3 py-2 rounded text-sm font-bold bg-blue-600 text-white transition hover:bg-blue-500";
             if (tabName === 'dashboard') {
                 renderDashboard();
+            } else if (tabName === 'invoice') {
+                requestAnimationFrame(() => resizeAllInvoiceTextareas());
             } else if (tabName === 'calendar') {
                 renderCalendarAndLedger();
             } else if (tabName === 'clients') {
