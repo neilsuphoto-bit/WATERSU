@@ -1,0 +1,3248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>润鑫水族 - 智能系统 V9.1 (QR码云端对账版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@700;900&display=swap');
+        
+        /* 基礎設定 */
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background-color: #3f3f46;
+            margin: 0;
+            padding: 16px;
+        }
+        
+        .invoice-input {
+            background: transparent;
+            transition: all 0.2s;
+            border: 1px dashed transparent;
+            border-radius: 4px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .invoice-input:hover { background-color: rgba(0,0,0,0.03); border-color: #cbd5e1; }
+        .invoice-input:focus { background-color: #fff; border-color: #3b82f6; border-style: solid; outline: none; box-shadow: 0 0 0 2px rgba(59,130,246,0.2); }
+
+        /* A4 紙張預覽區 */
+        #invoice-preview {
+            width: 210mm;
+            max-width: 100%;
+            min-height: 297mm;
+            margin: 0 auto;
+            background: white;
+            padding: 12mm 12mm;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.5);
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        /* 固定表格比例，徹底防止任何欄位溢出 A4 邊界 */
+        .invoice-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+        .invoice-table thead { display: table-header-group; }
+        .invoice-table tr { page-break-inside: avoid; break-inside: avoid; }
+        .invoice-table th, .invoice-table td {
+            vertical-align: top;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+
+        /* 請款模式欄位寬度分配 (序號 | SKU | 產品名稱 | 數量 | 單價 | 總價 | 產品備註，總計 100%) */
+        .col-del { width: 28px; }
+        .col-seq { width: 5%; }
+        .col-sku { width: 26%; }
+        .col-desc { width: 29%; }
+        .col-qty { width: 6%; }
+        .col-price { width: 9%; }
+        .col-total { width: 11%; padding-right: 10px !important; }
+        .col-remark { width: 14%; padding-left: 8px !important; }
+
+        /* 出貨模式欄位寬度重新分配 (序號 | SKU | 產品名稱 | 數量 | 產品備註，總計 100%) */
+        body.mode-delivery .col-seq { width: 6%; }
+        body.mode-delivery .col-sku { width: 30%; }
+        body.mode-delivery .col-desc { width: 38%; }
+        body.mode-delivery .col-qty { width: 8%; }
+        body.mode-delivery .col-remark { width: 18%; padding-left: 8px !important; }
+
+        /* 僅在資料列區域顯示左右外框線，避免跨頁留白列出現多餘白框 */
+        .invoice-table tbody {
+            border-left: 1px solid #e5e7eb;
+            border-right: 1px solid #e5e7eb;
+        }
+        .print-only {
+            display: none;
+            white-space: pre-wrap;
+            word-break: break-word;
+            line-height: 1.4;
+        }
+        .print-table-row { display: none; }
+        .sku-print-text {
+            word-break: break-all;
+            white-space: normal;
+        }
+
+        /* 導出 JPG 時套用與列印一致的純文字展開樣式 */
+        body.is-exporting .no-print { display: none !important; }
+        body.is-exporting .screen-only { display: none !important; }
+        body.is-exporting .print-only { display: block !important; }
+        body.is-exporting .print-inline { display: inline !important; }
+        body.is-exporting #invoice-preview { min-height: auto !important; box-shadow: none !important; }
+
+        /* PO 分隔列與小計列樣式 */
+        .po-header { background-color: #eef2ff; border-top: 2px solid #6366f1; color: #312e81; page-break-inside: avoid; }
+        .po-subtotal-row { background-color: #f9fafb; border-top: 1px dashed #9ca3af; border-bottom: 2px solid #e5e7eb; font-weight: bold; color: #374151; page-break-inside: avoid; }
+        .footer-protection { page-break-inside: avoid; break-inside: avoid; }
+
+        /* 電子印章樣式 (模擬真實紅色印泥疊印質感) */
+        .company-stamp-wrap {
+            position: absolute;
+            right: 26px;
+            bottom: 2px;
+            width: 132px;
+            height: 132px;
+            pointer-events: none;
+            transform: rotate(-8deg);
+            opacity: 0.9;
+            mix-blend-mode: multiply;
+            z-index: 10;
+        }
+        .company-stamp-wrap.stamp-hidden {
+            display: none !important;
+        }
+        .company-stamp-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* 單據 QR Code 區塊樣式 */
+        .doc-qr-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            background: #ffffff;
+            flex-shrink: 0;
+        }
+        .doc-qr-box.qr-hidden {
+            display: none !important;
+        }
+
+        /* 手機掃碼檢視模式 (透過 #v=... 連結開啟時自動啟動) */
+        body.viewer-mode {
+            background-color: #f1f5f9;
+            padding: 0 0 32px 0;
+        }
+        body.viewer-mode #system-nav,
+        body.viewer-mode #tab-dashboard,
+        body.viewer-mode #tab-calendar,
+        body.viewer-mode #tab-clients,
+        body.viewer-mode #tab-database,
+        body.viewer-mode #tab-history,
+        body.viewer-mode .editor-only-bar,
+        body.viewer-mode #linked-delivery-banner,
+        body.viewer-mode .no-print,
+        body.viewer-mode .screen-only {
+            display: none !important;
+        }
+        body.viewer-mode #mobile-viewer-bar {
+            display: flex !important;
+        }
+        body.viewer-mode #tab-invoice {
+            display: block !important;
+            padding: 12px 8px;
+            overflow-x: auto;
+        }
+        body.viewer-mode .print-only {
+            display: block !important;
+        }
+        body.viewer-mode .print-inline {
+            display: inline !important;
+        }
+        body.viewer-mode #invoice-preview {
+            min-height: auto;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+        }
+
+        /* 模式切換 CSS */
+        body.mode-delivery .price-column { display: none !important; }
+        body.mode-delivery .invoice-only { display: none !important; }
+        .delivery-only { display: none; }
+        body.mode-delivery .delivery-only { display: block !important; }
+        body.mode-delivery .delivery-flex { display: flex !important; }
+        .delivery-flex { display: none; }
+
+        .tab-content { display: none; animation: fadeIn 0.2s; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* 行事曆格子樣式 */
+        .cal-cell {
+            min-height: 82px;
+            min-width: 0;
+            overflow: hidden;
+            transition: all 0.15s;
+        }
+        .cal-cell:hover { background-color: #f8fafc; }
+        .cal-cell.is-selected { background-color: #eef2ff; box-shadow: inset 0 0 0 2px #6366f1; }
+        .cal-cell.is-today { background-color: #fffbeb; }
+
+        /* 徹底移除瀏覽器預設頁首(系統名稱/時間)與頁尾(本機路徑) */
+        @page {
+            size: A4 portrait;
+            margin: 0;
+        }
+
+        /* 列印設定 (解決跨頁截斷、溢出與隱藏瀏覽器頁首頁尾) */
+        @media print {
+            html, body {
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+                background: white !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .no-print, #system-nav, .screen-only, #toast-container, #confirm-modal, #share-modal, #mobile-viewer-bar, #tab-dashboard, #tab-calendar, #tab-clients, #tab-database, #tab-history {
+                display: none !important;
+            }
+            .print-only { display: block !important; }
+            .print-inline { display: inline !important; }
+            .print-table-row { display: table-row !important; }
+            #tab-invoice { display: block !important; overflow: visible !important; }
+            #invoice-preview {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-height: 0 !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 10mm 10mm 12mm 10mm !important;
+                box-shadow: none !important;
+                overflow: visible !important;
+            }
+            .invoice-table {
+                width: 100% !important;
+                table-layout: fixed !important;
+                page-break-inside: auto !important;
+            }
+            .invoice-table thead { display: table-header-group !important; }
+            .invoice-table tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+            .footer-protection { break-inside: avoid !important; page-break-inside: avoid !important; }
+        }
+    </style>
+</head>
+<body class="mode-invoice">
+
+    <!-- 輕量提示訊息容器 -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 no-print"></div>
+
+    <!-- 自訂確認對話框 -->
+    <div id="confirm-modal" class="fixed inset-0 bg-black/60 z-[110] hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
+            <h3 class="text-lg font-bold text-gray-900 mb-2 flex items-center gap-2">
+                <i class="fa-solid fa-circle-question text-blue-600"></i>
+                <span id="confirm-title">確認操作</span>
+            </h3>
+            <p id="confirm-message" class="text-sm text-gray-600 mb-6 whitespace-pre-line"></p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel-btn" class="px-4 py-2 rounded-lg text-sm font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 transition">取消</button>
+                <button id="confirm-ok-btn" class="px-4 py-2 rounded-lg text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 transition">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 分享連結與專屬網域設定對話框 -->
+    <div id="share-modal" class="fixed inset-0 bg-black/60 z-[115] hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <i class="fa-solid fa-qrcode text-indigo-600"></i>
+                    <span>QR Code 網址設定 & 分享連結</span>
+                </h3>
+                <button onclick="closeShareModal()" class="text-gray-400 hover:text-gray-700 text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-gray-700 mb-1">系統專屬網址 (已預設綁定 carpuse.cc)</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="qr-base-url-input" placeholder="https://carpuse.cc" class="flex-1 p-2 border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-indigo-400 font-mono">
+                        <button onclick="saveQrBaseUrl()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold transition">儲存網址</button>
+                    </div>
+                    <p class="text-[11px] text-gray-400 mt-1">部署至 GitHub Pages 並綁定 carpuse.cc 後，掃描單據上的 QR Code 就會自動開啟此網址。</p>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-gray-700">目前單據專屬連結 (手機點開直接下載 PDF)</span>
+                        <span id="qr-url-length-badge" class="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">可正常掃碼</span>
+                    </div>
+                    <textarea id="share-url-preview" rows="3" readonly class="w-full p-2 text-[11px] font-mono bg-white border border-gray-200 rounded resize-none text-gray-600"></textarea>
+                    <div class="flex justify-end gap-2">
+                        <button onclick="copyShareUrl()" class="bg-gray-800 hover:bg-black text-white px-3 py-1.5 rounded-lg font-bold transition">
+                            <i class="fa-regular fa-copy mr-1"></i>複製連結傳給客戶
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 手機掃碼檢視專用頂部操作列 (僅在掃碼開啟單據時顯示) -->
+    <div id="mobile-viewer-bar" class="hidden sticky top-0 z-[105] bg-slate-900 text-white px-3 py-3 shadow-lg flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+            <i class="fa-solid fa-file-pdf text-rose-400 text-lg flex-shrink-0"></i>
+            <div class="min-w-0">
+                <div id="viewer-bar-title" class="font-bold text-sm truncate">電子單據預覽</div>
+                <div class="text-[10px] text-slate-300">潤鑫水族・手機快速下載與轉傳</div>
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="downloadMobilePDF()" id="btn-mobile-pdf" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded-lg text-xs font-bold shadow flex items-center gap-1">
+                <i class="fa-solid fa-file-arrow-down"></i> 下載 PDF
+            </button>
+            <button onclick="exportJPG()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-xs font-bold shadow flex items-center gap-1">
+                <i class="fa-solid fa-image"></i> 存 JPG
+            </button>
+            <button onclick="shareDocumentToClient()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-xs font-bold shadow flex items-center gap-1">
+                <i class="fa-solid fa-share-nodes"></i> 傳給客戶
+            </button>
+            <button onclick="exitViewerMode()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 py-2 rounded-lg text-xs font-bold" title="返回完整系統">
+                <i class="fa-solid fa-house"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 訂單懸浮快速預覽小視窗 (滑鼠移入即可滾動檢視，移開自動關閉) -->
+    <div id="order-hover-preview"
+         onmouseenter="cancelHideOrderPreview()"
+         onmouseleave="scheduleHideOrderPreview()"
+         class="fixed z-[95] hidden w-[560px] max-w-[92vw] bg-white rounded-xl shadow-2xl border border-indigo-200 overflow-hidden no-print transition-opacity duration-150">
+        <div id="preview-pop-header" class="bg-slate-800 text-white px-4 py-2.5 flex justify-between items-center gap-2"></div>
+        <div id="preview-pop-body" class="max-h-72 overflow-y-auto p-3 bg-white"></div>
+        <div id="preview-pop-footer" class="bg-gray-50 border-t border-gray-200 px-4 py-2 flex justify-between items-center text-xs text-gray-600"></div>
+    </div>
+
+    <!-- 全局導航列 -->
+    <div id="system-nav" class="max-w-[210mm] mx-auto mb-4 bg-gray-900 text-white rounded-lg p-3 flex flex-wrap justify-between items-center shadow-lg gap-2 no-print">
+        <div class="flex items-center gap-2">
+            <i class="fa-solid fa-industry text-blue-400"></i>
+            <span class="font-bold tracking-wider">RUNXIN ERP <span class="text-xs text-blue-300 bg-blue-900/60 px-1.5 py-0.5 rounded ml-1">V9.1 QR碼雲端版</span></span>
+        </div>
+        <div class="flex flex-wrap gap-1">
+            <button onclick="switchTab('dashboard')" class="nav-btn px-3 py-2 rounded text-sm font-bold bg-blue-600 text-white transition hover:bg-blue-500" data-tab="dashboard"><i class="fa-solid fa-house mr-1"></i> 首頁</button>
+            <button onclick="switchTab('invoice')" class="nav-btn px-3 py-2 rounded text-sm font-bold text-gray-300 transition hover:bg-gray-700" data-tab="invoice"><i class="fa-solid fa-file-invoice mr-1"></i> 製單作業</button>
+            <button onclick="switchTab('calendar')" class="nav-btn px-3 py-2 rounded text-sm font-bold text-gray-300 transition hover:bg-gray-700" data-tab="calendar"><i class="fa-solid fa-calendar-days mr-1"></i> 收支行事曆</button>
+            <button onclick="switchTab('clients')" class="nav-btn px-3 py-2 rounded text-sm font-bold text-gray-300 transition hover:bg-gray-700" data-tab="clients"><i class="fa-solid fa-building-user mr-1"></i> 客戶庫 & 查單</button>
+            <button onclick="switchTab('database')" class="nav-btn px-3 py-2 rounded text-sm font-bold text-gray-300 transition hover:bg-gray-700" data-tab="database"><i class="fa-solid fa-box mr-1"></i> 產品庫</button>
+            <button onclick="switchTab('history')" class="nav-btn px-3 py-2 rounded text-sm font-bold text-gray-300 transition hover:bg-gray-700" data-tab="history"><i class="fa-solid fa-box-archive mr-1"></i> 歷史庫 & 備份</button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 模組 0: 首頁總控台 (月底提醒 / 應收核銷 / 備忘錄) -->
+    <!-- ========================================== -->
+    <div id="tab-dashboard" class="tab-content active max-w-[210mm] mx-auto space-y-5">
+        <!-- 月底結帳 & 逾期未請款智能警示橫幅 -->
+        <div id="dash-month-end-alert" class="hidden rounded-xl p-4 border-l-4 shadow-md flex flex-wrap justify-between items-center gap-3"></div>
+
+        <!-- 本月營運財務 KPI 摘要卡片 -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="bg-white rounded-xl p-4 shadow border-t-4 border-amber-500">
+                <div class="text-xs font-bold text-gray-500 flex justify-between items-center">
+                    <span>待請款出貨單</span>
+                    <i class="fa-solid fa-truck-ramp-box text-amber-500"></i>
+                </div>
+                <div id="dash-kpi-unbilled" class="text-2xl font-bold text-amber-600 mt-1.5">0 筆</div>
+                <div id="dash-kpi-unbilled-sub" class="text-[11px] text-gray-400 mt-1">尚無待處理單據</div>
+            </div>
+            <div class="bg-white rounded-xl p-4 shadow border-t-4 border-indigo-500">
+                <div class="text-xs font-bold text-gray-500 flex justify-between items-center">
+                    <span>應收未到帳</span>
+                    <i class="fa-solid fa-hourglass-half text-indigo-500"></i>
+                </div>
+                <div id="dash-kpi-unpaid" class="text-2xl font-bold text-indigo-700 mt-1.5">¥0.00</div>
+                <div id="dash-kpi-unpaid-sub" class="text-[11px] text-gray-400 mt-1">0 張請款單待收款</div>
+            </div>
+            <div class="bg-white rounded-xl p-4 shadow border-t-4 border-emerald-500 cursor-pointer hover:bg-emerald-50/40 transition" onclick="switchTab('calendar')">
+                <div class="text-xs font-bold text-gray-500 flex justify-between items-center">
+                    <span id="dash-kpi-month-inc-label">本月已收款(收入)</span>
+                    <i class="fa-solid fa-arrow-trend-up text-emerald-500"></i>
+                </div>
+                <div id="dash-kpi-month-income" class="text-2xl font-bold text-emerald-600 mt-1.5">¥0.00</div>
+                <div class="text-[11px] text-gray-400 mt-1">含請款到帳與手動收入</div>
+            </div>
+            <div class="bg-white rounded-xl p-4 shadow border-t-4 border-rose-500 cursor-pointer hover:bg-rose-50/40 transition" onclick="switchTab('calendar')">
+                <div class="text-xs font-bold text-gray-500 flex justify-between items-center">
+                    <span id="dash-kpi-month-exp-label">本月支出 / 淨現金流</span>
+                    <i class="fa-solid fa-wallet text-rose-500"></i>
+                </div>
+                <div id="dash-kpi-month-expense" class="text-2xl font-bold text-rose-600 mt-1.5">¥0.00</div>
+                <div id="dash-kpi-month-net" class="text-[11px] font-bold text-gray-600 mt-1">淨結餘：¥0.00</div>
+            </div>
+        </div>
+
+        <!-- 主控雙欄區：左側對帳提醒，右側工廠記事本 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- 左側 (7欄)：待請款出貨單 + 待收款請款單 -->
+            <div class="lg:col-span-7 space-y-5">
+                <!-- 1. 尚未請款出貨單提醒清單 -->
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
+                    <div class="bg-amber-50 border-b border-amber-200 px-4 py-3 flex justify-between items-center">
+                        <h3 class="font-bold text-amber-900 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-bell text-amber-600"></i>
+                            <span>尚未請款出貨單提醒（建議月底前處理）</span>
+                        </h3>
+                        <button onclick="switchTab('clients')" class="text-xs font-bold text-amber-700 hover:text-amber-900">按客戶合併請款 <i class="fa-solid fa-arrow-right ml-0.5"></i></button>
+                    </div>
+                    <div id="dash-unbilled-list" class="divide-y divide-gray-100 max-h-64 overflow-y-auto"></div>
+                </div>
+
+                <!-- 2. 已開請款單・待確認到帳清單 -->
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
+                    <div class="bg-indigo-50 border-b border-indigo-200 px-4 py-3 flex justify-between items-center">
+                        <h3 class="font-bold text-indigo-900 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-hand-holding-dollar text-indigo-600"></i>
+                            <span>待收款請款單（勾選到帳自動計入本月收入）</span>
+                        </h3>
+                        <button onclick="switchTab('calendar')" class="text-xs font-bold text-indigo-700 hover:text-indigo-900">查看每月收支 <i class="fa-solid fa-arrow-right ml-0.5"></i></button>
+                    </div>
+                    <div id="dash-unpaid-list" class="divide-y divide-gray-100 max-h-64 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <!-- 右側 (5欄)：工廠隨手記事本 / 備忘錄 -->
+            <div class="lg:col-span-5 bg-white rounded-xl shadow-lg border border-gray-200 flex flex-col overflow-hidden">
+                <div class="bg-slate-800 text-white px-4 py-3 flex justify-between items-center">
+                    <h3 class="font-bold text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-note-sticky text-yellow-400"></i>
+                        <span>工廠記事本 & 待辦備忘錄</span>
+                    </h3>
+                    <span id="memo-pending-badge" class="text-[11px] bg-yellow-400/20 text-yellow-300 px-2 py-0.5 rounded font-bold">0 待辦</span>
+                </div>
+                <!-- 快速新增備忘表單 -->
+                <div class="p-3 bg-gray-50 border-b border-gray-200 space-y-2">
+                    <textarea id="new-memo-text" rows="2" placeholder="記錄工廠提醒：例如 12/28 提醒張亞東對帳、訂購加熱棒外箱..." class="w-full p-2 text-xs border border-gray-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-indigo-400 resize-none"></textarea>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <input type="date" id="new-memo-date" class="text-xs border border-gray-300 rounded px-2 py-1 bg-white outline-none focus:border-indigo-500" title="提醒日期 (將同步顯示於行事曆)">
+                            <select id="new-memo-priority" class="text-xs border border-gray-300 rounded px-2 py-1 bg-white outline-none">
+                                <option value="normal">一般</option>
+                                <option value="high">重要</option>
+                            </select>
+                        </div>
+                        <button onclick="addMemo()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-lg text-xs font-bold shadow transition">
+                            <i class="fa-solid fa-plus mr-1"></i>加入備忘
+                        </button>
+                    </div>
+                </div>
+                <!-- 備忘錄列表 -->
+                <div id="dash-memo-list" class="p-3 space-y-2 flex-1 max-h-[380px] overflow-y-auto bg-white"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 模組 1: 製單作業 (請款單 / 出貨單雙模一體) -->
+    <!-- ========================================== -->
+    <div id="tab-invoice" class="tab-content">
+        <!-- 製單專用操作列 -->
+        <div class="editor-only-bar max-w-[210mm] mx-auto mb-3 bg-white p-3 rounded-lg shadow-md flex flex-wrap justify-between items-center gap-3 no-print">
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex bg-gray-100 rounded-lg p-1 border border-gray-200">
+                    <button onclick="setMode('invoice', true)" id="btn-mode-invoice" class="px-3 py-1.5 rounded-md text-sm font-bold bg-white shadow text-blue-600 border border-gray-200"><i class="fa-solid fa-file-invoice-dollar mr-1"></i> 請款單</button>
+                    <button onclick="setMode('delivery', true)" id="btn-mode-delivery" class="px-3 py-1.5 rounded-md text-sm font-bold text-gray-500 hover:text-gray-700"><i class="fa-solid fa-truck-fast mr-1"></i> 出貨單</button>
+                </div>
+                <!-- 快速載入客戶 -->
+                <select id="quick-client-select" onchange="loadClientIntoDoc()" class="text-sm border border-gray-300 rounded p-1.5 bg-gray-50 outline-none focus:border-blue-500 max-w-[190px]">
+                    <option value="">-- 快速載入客戶 --</option>
+                </select>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- 出貨單模式下顯示：一鍵轉製請款單 -->
+                <button onclick="convertCurrentDeliveryToInvoice()" class="delivery-flex items-center bg-amber-500 text-white hover:bg-amber-600 px-3 py-1.5 rounded shadow text-sm font-bold transition">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> 轉製請款單
+                </button>
+                <!-- 請款單模式下顯示：自動蓋章開關 -->
+                <button id="btn-toggle-stamp" onclick="toggleCompanyStamp()" class="invoice-only bg-red-50 text-red-700 border border-red-300 hover:bg-red-100 px-2.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition" title="切換請款單自動蓋章">
+                    <i class="fa-solid fa-stamp"></i>
+                    <span id="stamp-btn-label">已蓋章</span>
+                </button>
+                <!-- QR Code 顯示開關 & 分享設定 -->
+                <button id="btn-toggle-qr" onclick="toggleQRCode()" class="bg-indigo-50 text-indigo-700 border border-indigo-300 hover:bg-indigo-100 px-2.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition" title="切換單據上的掃碼 QR Code">
+                    <i class="fa-solid fa-qrcode"></i>
+                    <span id="qr-btn-label">QR開</span>
+                </button>
+                <button onclick="openShareModal()" class="px-2.5 py-1.5 text-indigo-600 hover:bg-indigo-50 border border-indigo-200 rounded text-xs font-bold transition" title="設定 carpuse.cc 網域與複製分享連結">
+                    <i class="fa-solid fa-link"></i>
+                </button>
+                <button onclick="resetInvoice()" class="px-2.5 py-1.5 text-gray-500 hover:bg-gray-100 rounded text-sm font-bold" title="重置表單"><i class="fa-solid fa-eraser"></i></button>
+                <button onclick="saveRecord()" class="bg-indigo-600 text-white hover:bg-indigo-700 px-3 py-1.5 rounded shadow text-sm font-bold flex items-center"><i class="fa-solid fa-floppy-disk mr-1"></i> 存入歷史</button>
+                <button onclick="exportJPG()" class="bg-green-600 text-white hover:bg-green-700 px-3 py-1.5 rounded shadow text-sm font-bold flex items-center"><i class="fa-solid fa-file-image mr-1"></i> JPG</button>
+                <button onclick="printPDF()" class="bg-gray-800 text-white hover:bg-black px-3 py-1.5 rounded shadow text-sm font-bold flex items-center"><i class="fa-solid fa-print mr-1"></i> PDF</button>
+            </div>
+        </div>
+
+        <!-- 轉單來源提示橫幅 (由出貨單轉製請款單時顯示) -->
+        <div id="linked-delivery-banner" class="hidden max-w-[210mm] mx-auto mb-3 bg-amber-50 border border-amber-300 text-amber-900 rounded-lg px-4 py-2 text-xs flex justify-between items-center no-print">
+            <div>
+                <i class="fa-solid fa-link mr-1.5 text-amber-600"></i>
+                <strong>已關聯來源出貨單：</strong><span id="linked-delivery-text"></span>（按下「存入歷史」後將自動標記為已請款）
+            </div>
+            <button onclick="clearLinkedDeliveries()" class="text-amber-700 hover:text-amber-900 font-bold ml-3"><i class="fa-solid fa-xmark"></i> 解除關聯</button>
+        </div>
+
+        <div id="invoice-preview">
+            <!-- 單據抬頭 -->
+            <div class="flex justify-between items-start border-b-2 border-gray-800 pb-4 mb-5 gap-3">
+                <div class="flex items-start gap-3">
+                    <div>
+                        <h1 class="text-4xl font-bold text-gray-900 tracking-wider" id="doc-title">INVOICE</h1>
+                        <p class="text-gray-500 mt-1 uppercase tracking-widest font-bold text-lg" id="doc-subtitle">请款单 (汇总)</p>
+                    </div>
+                    <!-- 手機掃碼自動下載電子檔 QR Code -->
+                    <div id="doc-qr-box" class="doc-qr-box" title="手機掃描即可下載電子檔 PDF">
+                        <canvas id="doc-qr-canvas" width="76" height="76"></canvas>
+                        <span id="doc-qr-caption" class="text-[9px] text-gray-500 font-bold mt-0.5 leading-none">掃碼存PDF</span>
+                    </div>
+                </div>
+                <div class="text-right w-1/2">
+                    <textarea id="seller-en" oninput="autoResize(this)" rows="2" class="invoice-input screen-only text-base font-bold text-right mb-0.5 block w-full resize-none overflow-hidden leading-tight">DONGGUAN WANJIANG RUNXIN AQUARIUM EQUIPMENT FACTORY</textarea>
+                    <div class="print-only text-base font-bold text-right mb-0.5 leading-tight" data-mirror="seller-en"></div>
+
+                    <input type="text" id="seller-cn" value="东莞市万江润鑫水族器材用品厂" class="invoice-input screen-only text-base text-gray-700 text-right mb-0.5 block w-full">
+                    <div class="print-only text-base text-gray-700 text-right mb-0.5" data-mirror="seller-cn"></div>
+
+                    <textarea id="seller-addr" oninput="autoResize(this)" rows="1" class="invoice-input screen-only text-xs text-gray-500 text-right resize-none overflow-hidden">广东省东莞市万江街道开头基路7号</textarea>
+                    <div class="print-only text-xs text-gray-500 text-right" data-mirror="seller-addr"></div>
+                </div>
+            </div>
+
+            <!-- 買賣方與單據資訊 -->
+            <div class="grid grid-cols-2 gap-8 mb-5">
+                <div>
+                    <h4 class="text-xs font-bold text-gray-400 uppercase mb-1.5">To (致/买方)</h4>
+                    <div class="space-y-1">
+                        <textarea id="target-name-en" oninput="autoResize(this)" rows="1" class="invoice-input screen-only font-bold resize-none overflow-hidden leading-tight text-sm" placeholder="Client English Name / 客戶名稱"></textarea>
+                        <div class="print-only font-bold text-sm" data-mirror="target-name-en"></div>
+
+                        <input type="text" id="target-name-cn" class="invoice-input screen-only text-sm" placeholder="客戶中文名稱 / 聯絡人">
+                        <div class="print-only text-sm" data-mirror="target-name-cn"></div>
+
+                        <textarea id="target-address" oninput="autoResize(this)" rows="2" class="invoice-input screen-only text-xs text-gray-600 resize-none overflow-hidden leading-snug" placeholder="Company Address / 收貨地址"></textarea>
+                        <div class="print-only text-xs text-gray-600" data-mirror="target-address"></div>
+                    </div>
+                </div>
+                <div>
+                    <h4 class="text-xs font-bold text-gray-400 uppercase mb-1.5">Details (单据信息)</h4>
+                    <div class="bg-gray-50 p-3 rounded border border-gray-200 grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-[11px] text-gray-500 block">No. (编号)</label>
+                            <input type="text" id="inv-no" class="invoice-input screen-only font-bold text-sm">
+                            <div class="print-only font-bold text-sm" data-mirror="inv-no"></div>
+                        </div>
+                        <div>
+                            <label class="text-[11px] text-gray-500 block">Date (日期)</label>
+                            <input type="date" id="inv-date" class="invoice-input screen-only font-bold text-sm">
+                            <div class="print-only font-bold text-sm" data-mirror="inv-date"></div>
+                        </div>
+                        <div class="col-span-2">
+                            <label class="text-[11px] text-gray-500 block">PO No. / Ref</label>
+                            <input type="text" id="po-ref" value="Monthly Statement" class="invoice-input screen-only font-bold text-blue-900 text-sm">
+                            <div class="print-only font-bold text-blue-900 text-sm" data-mirror="po-ref"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 產品明細表格區 -->
+            <div class="mb-5">
+                <table class="invoice-table text-xs">
+                    <thead>
+                        <!-- 跨頁自動留白保護列 (僅列印時顯示，避免第2頁起表頭緊貼紙張最頂端) -->
+                        <tr class="print-table-row">
+                            <th class="h-3 p-0 border-0 bg-white col-del no-print"></th>
+                            <th class="h-3 p-0 border-0 bg-white col-seq"></th>
+                            <th class="h-3 p-0 border-0 bg-white col-sku"></th>
+                            <th class="h-3 p-0 border-0 bg-white col-desc"></th>
+                            <th class="h-3 p-0 border-0 bg-white col-qty"></th>
+                            <th class="h-3 p-0 border-0 bg-white col-price price-column"></th>
+                            <th class="h-3 p-0 border-0 bg-white col-total price-column"></th>
+                            <th class="h-3 p-0 border-0 bg-white col-remark"></th>
+                        </tr>
+                        <tr class="bg-gray-800 text-white">
+                            <th class="py-2 px-1 text-center col-del no-print"></th>
+                            <th class="py-2 px-1 text-center col-seq">序號</th>
+                            <th class="py-2 px-2 text-left col-sku">SKU</th>
+                            <th class="py-2 px-2 text-left col-desc">產品名稱</th>
+                            <th class="py-2 px-1 text-center col-qty">數量</th>
+                            <th class="py-2 px-2 text-right col-price price-column">單價</th>
+                            <th class="py-2 px-2 text-right col-total price-column">總價</th>
+                            <th class="py-2 px-2 text-left col-remark">產品備註</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoice-items-body"></tbody>
+                </table>
+                
+                <!-- 表格操作按鈕區 -->
+                <div class="mt-3 flex flex-wrap gap-2 no-print justify-center items-center bg-gray-50 p-2.5 rounded-lg border border-gray-200">
+                    <button onclick="addPOHeader()" class="text-indigo-700 bg-indigo-100 hover:bg-indigo-200 px-3 py-1.5 rounded font-bold shadow-sm text-xs"><i class="fa-solid fa-flag mr-1"></i> 插入 PO 抬頭</button>
+                    <div class="h-6 w-px bg-gray-300 mx-1"></div>
+                    <button onclick="addInvoiceRow()" class="text-blue-600 border border-blue-600 border-dashed px-3 py-1.5 rounded hover:bg-blue-50 font-bold shadow-sm text-xs"><i class="fa-solid fa-plus mr-1"></i> 增加產品行</button>
+                    <div class="h-6 w-px bg-gray-300 mx-1 invoice-only"></div>
+                    <button onclick="addSubtotalRow()" class="invoice-only text-gray-700 bg-gray-200 hover:bg-gray-300 px-3 py-1.5 rounded font-bold shadow-sm text-xs"><i class="fa-solid fa-calculator mr-1"></i> 本單小計 (僅請款)</button>
+                </div>
+            </div>
+
+            <!-- 底部資訊區 -->
+            <div class="footer-protection">
+                <!-- 請款模式：總計與銀行資料 -->
+                <div class="flex justify-end mb-4 invoice-only">
+                    <div class="w-1/2">
+                        <div class="flex justify-between py-1.5 border-b text-sm"><span class="text-gray-600">Subtotal (小計):</span><span class="font-semibold" id="total-sub">0.00</span></div>
+                        <div class="flex justify-between py-2"><span class="text-lg font-bold">GRAND TOTAL (總計):</span><span class="text-xl font-bold text-gray-900" id="total-grand">0.00</span></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-10 mt-4 invoice-only">
+                    <div>
+                        <h4 class="text-xs font-bold text-gray-400 uppercase mb-1.5">Banking Info (银行资料)</h4>
+                        <div class="border border-gray-200 p-3 rounded text-xs space-y-1.5 text-gray-600 bg-gray-50">
+                            <p class="flex"><strong class="w-24 flex-shrink-0">Beneficiary:</strong> <span>东莞市万江润鑫水族器材用品厂</span></p>
+                            <p class="flex"><strong class="w-24 flex-shrink-0">Bank Name:</strong> <span>招商银行股份有限公司东莞万江支行</span></p>
+                            <p class="flex"><strong class="w-24 flex-shrink-0">Account No:</strong> <span class="font-bold text-gray-800 text-sm">769914195610088</span></p>
+                        </div>
+                    </div>
+                    <div class="flex flex-col justify-end relative">
+                        <!-- 自動蓋上的電子公司公章 -->
+                        <div id="invoice-stamp-wrap" class="company-stamp-wrap">
+                            <canvas id="company-stamp-canvas" width="480" height="480" class="company-stamp-canvas"></canvas>
+                        </div>
+                        <div class="border-b border-gray-400 mb-1.5 h-16"></div>
+                        <p class="text-xs font-bold uppercase">Authorized Signature (卖方签名)</p>
+                        <p class="text-[11px] text-gray-400">DONGGUAN WANJIANG RUNXIN AQUARIUM</p>
+                    </div>
+                </div>
+
+                <!-- 出貨模式：合計數量、備註與客戶簽收欄 -->
+                <div class="delivery-only mt-4">
+                    <div class="flex justify-end mb-4">
+                        <div class="w-1/2 bg-gray-50 border border-gray-200 rounded px-4 py-2 flex justify-between items-center">
+                            <span class="text-sm font-bold text-gray-700">Total Qty (出貨合計總數量):</span>
+                            <span class="text-lg font-bold text-gray-900" id="delivery-total-qty">0</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-10">
+                        <div>
+                            <h4 class="text-xs font-bold text-gray-400 uppercase mb-1.5">Remarks (出货备注 / 箱数)</h4>
+                            <textarea id="delivery-remarks" oninput="autoResize(this)" class="invoice-input screen-only border border-gray-300 rounded p-2 text-xs h-24" placeholder="例如：外箱完好，共X箱，物流单号..."></textarea>
+                            <div class="print-only border border-gray-300 rounded p-2 text-xs min-h-[6rem]" data-mirror="delivery-remarks"></div>
+                        </div>
+                        <div>
+                            <div class="border-2 border-dashed border-gray-400 rounded-lg p-4 h-32 flex flex-col justify-between bg-gray-50">
+                                <span class="text-xs font-bold text-gray-600 uppercase">Received By (客户签收 / 盖章):</span>
+                                <div class="text-right text-[11px] text-gray-400">签收日期: _____ 年 ___ 月 ___ 日</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-6 flex justify-between items-end">
+                        <div class="text-xs text-gray-500">Checked By (核對): _________________</div>
+                        <div class="text-center">
+                            <div class="border-b border-gray-400 mb-1.5 h-10 w-44"></div>
+                            <p class="text-xs font-bold uppercase">Runxin Aquarium (发货人)</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 模組 2: 客戶庫 & 專屬客戶訂單查詢中心 -->
+    <!-- ========================================== -->
+    <div id="tab-clients" class="tab-content max-w-[210mm] mx-auto space-y-5">
+        <!-- 客戶檔案列表與新增區 -->
+        <div class="bg-white rounded-lg shadow-lg p-6">
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-5 border-b pb-3">
+                <h3 class="text-xl font-bold text-gray-800"><i class="fa-solid fa-building-user mr-2 text-indigo-600"></i>客戶檔案與訂單管理</h3>
+                <div class="relative w-full sm:w-64">
+                    <i class="fa-solid fa-magnifying-glass text-gray-400 absolute left-3 top-2.5 text-xs"></i>
+                    <input type="text" id="client-search-input" oninput="renderClients()" placeholder="搜尋客戶名稱或地址..." class="w-full pl-8 pr-3 py-1.5 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-400">
+                </div>
+            </div>
+
+            <!-- 新增客戶表單 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 bg-indigo-50/70 p-4 rounded-lg border border-indigo-100">
+                <div class="space-y-2.5">
+                    <div><label class="block text-xs text-indigo-900 font-bold mb-1">Client Name / 客戶名稱 (必填，用於自動關聯訂單)</label><input type="text" id="new-client-en" placeholder="例如：北京趙雄鷹 或 Qiniu Holdings" class="w-full p-2 border border-indigo-200 rounded bg-white outline-none focus:ring-2 focus:ring-indigo-400 text-sm"></div>
+                    <div><label class="block text-xs text-indigo-900 font-bold mb-1">客戶中文名稱 / 聯絡人</label><input type="text" id="new-client-cn" placeholder="例如：張亞東 / 企牛控股(深圳)有限公司" class="w-full p-2 border border-indigo-200 rounded bg-white outline-none focus:ring-2 focus:ring-indigo-400 text-sm"></div>
+                </div>
+                <div class="flex flex-col">
+                    <label class="block text-xs text-indigo-900 font-bold mb-1">Company Address (公司地址與收貨備註)</label>
+                    <textarea id="new-client-addr" rows="2" class="w-full p-2 border border-indigo-200 rounded bg-white outline-none focus:ring-2 focus:ring-indigo-400 flex-1 resize-none text-sm"></textarea>
+                    <button onclick="addClientToDB()" class="mt-2.5 bg-indigo-600 text-white py-2 rounded hover:bg-indigo-700 shadow font-bold text-sm transition"><i class="fa-solid fa-user-plus mr-1"></i> 新增客戶資料</button>
+                </div>
+            </div>
+
+            <!-- 客戶清單表格 (點擊任一客戶即展開專屬訂單中心) -->
+            <p class="text-xs text-gray-500 mb-2"><i class="fa-solid fa-hand-pointer mr-1 text-indigo-500"></i>提示：點擊下方任一客戶列，即可查詢該客戶所有的歷史出貨單與請款單，並可勾選多筆出貨單合併請款。</p>
+            <div class="overflow-x-auto border border-gray-200 rounded-lg">
+                <table class="w-full text-sm text-left text-gray-600">
+                    <thead class="text-xs text-gray-700 uppercase bg-gray-100">
+                        <tr>
+                            <th class="px-4 py-3 w-1/4">客戶主名稱</th>
+                            <th class="px-4 py-3 w-1/5">中文 / 聯絡人</th>
+                            <th class="px-4 py-3">歷史單據統計</th>
+                            <th class="px-4 py-3 text-center w-36">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="client-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 專屬客戶訂單中心 (點選客戶後展開) -->
+        <div id="client-orders-panel" class="hidden bg-white rounded-lg shadow-xl border-2 border-indigo-500 overflow-hidden">
+            <!-- 客戶抬頭與關閉按鈕 -->
+            <div class="bg-indigo-600 text-white p-4 flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="bg-white/20 text-xs px-2 py-0.5 rounded font-bold">專屬客戶帳務中心</span>
+                        <h4 id="selected-client-title" class="text-lg font-bold"></h4>
+                    </div>
+                    <p id="selected-client-sub" class="text-xs text-indigo-100 mt-1"></p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="quickCreateDocForSelectedClient('delivery')" class="bg-white text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded text-xs font-bold shadow transition"><i class="fa-solid fa-truck-fast mr-1"></i> 開新出貨單</button>
+                    <button onclick="quickCreateDocForSelectedClient('invoice')" class="bg-indigo-800 text-white hover:bg-indigo-900 px-3 py-1.5 rounded text-xs font-bold shadow transition"><i class="fa-solid fa-file-invoice-dollar mr-1"></i> 開新請款單</button>
+                    <button onclick="closeClientOrdersPanel()" class="text-indigo-200 hover:text-white px-2 py-1 text-lg"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+
+            <div class="p-5">
+                <!-- 客戶 KPI 摘要卡片 -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+                    <div class="bg-blue-50 border border-blue-100 rounded-lg p-3">
+                        <div class="text-xs text-blue-700 font-bold">歷史出貨單</div>
+                        <div id="client-kpi-delivery" class="text-2xl font-bold text-blue-900 mt-1">0</div>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                        <div class="text-xs text-amber-800 font-bold">待請款出貨單</div>
+                        <div id="client-kpi-unbilled" class="text-2xl font-bold text-amber-600 mt-1">0</div>
+                    </div>
+                    <div class="bg-green-50 border border-green-100 rounded-lg p-3">
+                        <div class="text-xs text-green-700 font-bold">歷史請款單</div>
+                        <div id="client-kpi-invoice" class="text-2xl font-bold text-green-900 mt-1">0</div>
+                    </div>
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                        <div class="text-xs text-gray-600 font-bold">累計請款金額</div>
+                        <div id="client-kpi-total" class="text-xl font-bold text-gray-900 mt-1">¥0.00</div>
+                    </div>
+                </div>
+
+                <!-- 篩選列與多單合併轉請款按鈕 -->
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-4 bg-gray-50 p-3 rounded-lg border border-gray-200">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="setClientOrderFilter('all')" data-cfilter="all" class="client-filter-btn px-3 py-1 rounded text-xs font-bold bg-indigo-600 text-white">全部單據</button>
+                        <button onclick="setClientOrderFilter('unbilled')" data-cfilter="unbilled" class="client-filter-btn px-3 py-1 rounded text-xs font-bold bg-white text-gray-600 border hover:bg-gray-100">待請款出貨單</button>
+                        <button onclick="setClientOrderFilter('delivery')" data-cfilter="delivery" class="client-filter-btn px-3 py-1 rounded text-xs font-bold bg-white text-gray-600 border hover:bg-gray-100">所有出貨單</button>
+                        <button onclick="setClientOrderFilter('invoice')" data-cfilter="invoice" class="client-filter-btn px-3 py-1 rounded text-xs font-bold bg-white text-gray-600 border hover:bg-gray-100">所有請款單</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input type="text" id="client-order-search" oninput="renderSelectedClientOrders()" placeholder="搜單號 / PO..." class="px-2.5 py-1 border border-gray-300 rounded text-xs outline-none focus:border-indigo-500 w-36">
+                        <button onclick="mergeCheckedClientDeliveries()" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded text-xs font-bold shadow transition flex items-center">
+                            <i class="fa-solid fa-layer-group mr-1.5"></i> 合併勾選出貨單 → 製作請款單
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 客戶專屬歷史單據表格 -->
+                <div class="overflow-x-auto border border-gray-200 rounded-lg">
+                    <table class="w-full text-xs text-left text-gray-600">
+                        <thead class="text-gray-700 uppercase bg-gray-100">
+                            <tr>
+                                <th class="px-2.5 py-2.5 text-center w-10 whitespace-nowrap">勾選</th>
+                                <th class="px-2.5 py-2.5 whitespace-nowrap">單據編號 <span class="text-[10px] font-normal text-indigo-500 normal-case">(移入預覽)</span></th>
+                                <th class="px-2.5 py-2.5 whitespace-nowrap">日期</th>
+                                <th class="px-2.5 py-2.5 whitespace-nowrap">類型 / 狀態</th>
+                                <th class="px-2.5 py-2.5 whitespace-nowrap">PO / 備註摘要</th>
+                                <th class="px-2.5 py-2.5 text-right whitespace-nowrap">金額</th>
+                                <th class="px-2.5 py-2.5 text-center whitespace-nowrap">款項到帳</th>
+                                <th class="px-2.5 py-2.5 text-center whitespace-nowrap">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="client-orders-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 模組 5: 收支行事曆 & 每月記帳對帳系統 -->
+    <!-- ========================================== -->
+    <div id="tab-calendar" class="tab-content max-w-[210mm] mx-auto space-y-5">
+        <!-- 月份切換與本月收支總覽 -->
+        <div class="bg-white rounded-xl shadow-lg p-5 border border-gray-200">
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-4 border-b pb-3">
+                <div class="flex items-center gap-3">
+                    <h3 class="text-xl font-bold text-gray-800"><i class="fa-solid fa-calendar-check mr-2 text-indigo-600"></i>工廠收支行事曆</h3>
+                    <div class="flex items-center bg-gray-100 rounded-lg p-1 border border-gray-200">
+                        <button onclick="changeCalendarMonth(-1)" class="px-2.5 py-1 hover:bg-white rounded text-gray-700 font-bold text-xs transition"><i class="fa-solid fa-chevron-left"></i></button>
+                        <span id="cal-month-title" class="px-3 text-sm font-bold text-indigo-900 min-w-[110px] text-center">2026年 12月</span>
+                        <button onclick="changeCalendarMonth(1)" class="px-2.5 py-1 hover:bg-white rounded text-gray-700 font-bold text-xs transition"><i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                    <button onclick="goCalendarToday()" class="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1.5 rounded font-bold transition">回到本月</button>
+                </div>
+                <div class="flex items-center gap-3 text-[11px] text-gray-500">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>收入/到帳</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>支出</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>備忘提醒</span>
+                </div>
+            </div>
+
+            <!-- 當月三大財務指標 -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3.5 flex justify-between items-center">
+                    <div>
+                        <div class="text-xs font-bold text-emerald-800">本月總收入（到帳請款 + 手動）</div>
+                        <div id="cal-sum-income" class="text-2xl font-bold text-emerald-700 mt-1">¥0.00</div>
+                    </div>
+                    <i class="fa-solid fa-circle-plus text-2xl text-emerald-300"></i>
+                </div>
+                <div class="bg-rose-50 border border-rose-200 rounded-lg p-3.5 flex justify-between items-center">
+                    <div>
+                        <div class="text-xs font-bold text-rose-800">本月總支出（原料 / 運費 / 費用）</div>
+                        <div id="cal-sum-expense" class="text-2xl font-bold text-rose-700 mt-1">¥0.00</div>
+                    </div>
+                    <i class="fa-solid fa-circle-minus text-2xl text-rose-300"></i>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex justify-between items-center">
+                    <div>
+                        <div class="text-xs font-bold text-slate-700">本月淨結餘（收入 - 支出）</div>
+                        <div id="cal-sum-net" class="text-2xl font-bold text-slate-900 mt-1">¥0.00</div>
+                    </div>
+                    <i class="fa-solid fa-scale-balanced text-2xl text-slate-300"></i>
+                </div>
+            </div>
+
+            <!-- 星期表頭 + 月曆格線 -->
+            <div class="border border-gray-200 rounded-lg overflow-hidden">
+                <div class="grid grid-cols-7 bg-gray-100 text-center text-xs font-bold text-gray-600 border-b border-gray-200">
+                    <div class="py-2 text-rose-600">日</div>
+                    <div class="py-2">一</div>
+                    <div class="py-2">二</div>
+                    <div class="py-2">三</div>
+                    <div class="py-2">四</div>
+                    <div class="py-2">五</div>
+                    <div class="py-2 text-blue-600">六</div>
+                </div>
+                <div id="calendar-grid" class="grid grid-cols-7 divide-x divide-y divide-gray-200 bg-white"></div>
+            </div>
+        </div>
+
+        <!-- 下半部：快速記帳 + 本月/當日收支流水明細 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- 左側 (5欄)：新增收支記帳表單 -->
+            <div class="lg:col-span-5 bg-white rounded-xl shadow-lg p-5 border border-gray-200">
+                <h4 class="font-bold text-gray-800 text-sm mb-3 pb-2 border-b flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-indigo-600"></i>
+                    <span>新增一筆收支紀錄</span>
+                </h4>
+                <div class="space-y-3 text-xs">
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-gray-500 font-bold mb-1">類型</label>
+                            <select id="ledger-type" onchange="updateLedgerCategoryOptions()" class="w-full p-2 border border-gray-300 rounded-lg bg-white font-bold outline-none focus:border-indigo-500">
+                                <option value="expense">支出 (費用/採購)</option>
+                                <option value="income">收入 (其他進帳)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-gray-500 font-bold mb-1">日期</label>
+                            <input type="date" id="ledger-date" class="w-full p-2 border border-gray-300 rounded-lg bg-white outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-gray-500 font-bold mb-1">分類科目</label>
+                            <select id="ledger-category" class="w-full p-2 border border-gray-300 rounded-lg bg-white outline-none focus:border-indigo-500"></select>
+                        </div>
+                        <div>
+                            <label class="block text-gray-500 font-bold mb-1">金額 (¥)</label>
+                            <input type="number" step="0.01" min="0" id="ledger-amount" placeholder="0.00" class="w-full p-2 border border-gray-300 rounded-lg bg-white font-bold outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-gray-500 font-bold mb-1">說明 / 備註</label>
+                        <input type="text" id="ledger-note" placeholder="例如：紙箱包材採購、順豐運費、房租..." class="w-full p-2 border border-gray-300 rounded-lg bg-white outline-none focus:border-indigo-500">
+                    </div>
+                    <button onclick="addLedgerEntry()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-lg font-bold shadow transition">
+                        <i class="fa-solid fa-plus mr-1"></i> 寫入帳本
+                    </button>
+                    <p class="text-[11px] text-gray-400 leading-relaxed">
+                        <i class="fa-solid fa-circle-info mr-1 text-indigo-400"></i>請款單只要在「首頁 / 客戶庫 / 歷史庫」勾選<strong>已到帳</strong>，便會自動歸入到帳月份的收入中，無須手動重複記帳。
+                    </p>
+                </div>
+            </div>
+
+            <!-- 右側 (7欄)：收支明細流水表 -->
+            <div class="lg:col-span-7 bg-white rounded-xl shadow-lg border border-gray-200 flex flex-col overflow-hidden">
+                <div class="bg-gray-50 border-b border-gray-200 px-4 py-3 flex flex-wrap justify-between items-center gap-2">
+                    <h4 id="ledger-list-title" class="font-bold text-gray-800 text-sm">本月所有收支流水</h4>
+                    <button id="btn-clear-cal-date" onclick="clearSelectedCalendarDate()" class="hidden text-xs bg-indigo-100 text-indigo-700 hover:bg-indigo-200 px-2.5 py-1 rounded font-bold">
+                        <i class="fa-solid fa-filter-circle-xmark mr-1"></i>顯示整月明細
+                    </button>
+                </div>
+                <div class="overflow-x-auto flex-1 max-h-[340px] overflow-y-auto">
+                    <table class="w-full text-xs text-left text-gray-600">
+                        <thead class="bg-gray-100 text-gray-700 sticky top-0">
+                            <tr>
+                                <th class="px-3 py-2">日期</th>
+                                <th class="px-3 py-2">分類 / 來源</th>
+                                <th class="px-3 py-2">項目說明</th>
+                                <th class="px-3 py-2 text-right">金額</th>
+                                <th class="px-3 py-2 text-center w-12">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ledger-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 模組 3: 產品庫 -->
+    <!-- ========================================== -->
+    <div id="tab-database" class="tab-content max-w-[210mm] mx-auto">
+        <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-5 mb-5 flex flex-wrap justify-between items-center gap-3 shadow-sm">
+            <div>
+                <h4 class="font-bold text-indigo-900"><i class="fa-solid fa-boxes-stacked mr-2"></i>产品库独立数据</h4>
+                <p class="text-xs text-indigo-700 mt-1">仅导出/导入「产品资料」，不影响客户与历史账单。</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="exportProducts()" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 shadow text-sm font-bold transition"><i class="fa-solid fa-file-export mr-1"></i>导出产品库</button>
+                <input type="file" id="import-product-file" style="display:none" onchange="importProducts(this)">
+                <button onclick="document.getElementById('import-product-file').click()" class="bg-white text-indigo-600 border border-indigo-600 px-4 py-2 rounded hover:bg-indigo-50 shadow text-sm font-bold transition"><i class="fa-solid fa-file-import mr-1"></i>导入产品库</button>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-lg p-6 min-h-[500px]">
+            <h3 class="text-xl font-bold text-gray-800 mb-5 border-b pb-3"><i class="fa-solid fa-box mr-2 text-blue-600"></i>产品档案管理</h3>
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 mb-6 bg-gray-50 p-4 rounded-lg border border-gray-200">
+                <div class="md:col-span-3"><label class="block text-xs text-gray-500 mb-1">SKU (编号)</label><input type="text" id="new-sku" class="w-full p-2 border rounded bg-white focus:ring-2 focus:ring-blue-400 outline-none text-sm"></div>
+                <div class="md:col-span-2"><label class="block text-xs text-gray-500 mb-1">类别</label><input type="text" id="new-cat" class="w-full p-2 border rounded bg-white focus:ring-2 focus:ring-blue-400 outline-none text-sm"></div>
+                <div class="md:col-span-4"><label class="block text-xs text-gray-500 mb-1">产品名称 / 描述</label><input type="text" id="new-desc" class="w-full p-2 border rounded bg-white focus:ring-2 focus:ring-blue-400 outline-none text-sm"></div>
+                <div class="md:col-span-3"><label class="block text-xs text-gray-500 mb-1">单价</label>
+                    <div class="flex gap-2">
+                        <input type="number" step="0.01" id="new-price" class="w-full p-2 border rounded bg-white focus:ring-2 focus:ring-blue-400 outline-none text-sm">
+                        <button onclick="addProductToDB()" class="bg-green-600 text-white px-4 rounded hover:bg-green-700 shadow" title="新增"><i class="fa-solid fa-plus"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left text-gray-600">
+                    <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                        <tr><th class="px-4 py-3">SKU</th><th class="px-4 py-3">类别</th><th class="px-4 py-3 w-1/2">描述</th><th class="px-4 py-3 text-right">单价</th><th class="px-4 py-3 text-center">操作</th></tr>
+                    </thead>
+                    <tbody id="db-table-body"></tbody>
+                </table>
+            </div>
+            <p class="text-xs text-gray-400 mt-4 text-center">产品总数: <span id="product-count" class="font-bold text-gray-700">0</span></p>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 模組 4: 歷史庫與全局備份 -->
+    <!-- ========================================== -->
+    <div id="tab-history" class="tab-content max-w-[210mm] mx-auto">
+        <div class="bg-red-50 border-l-4 border-red-500 rounded-r-lg p-5 mb-5 shadow-sm">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <h4 class="font-bold text-red-800 text-base"><i class="fa-solid fa-triangle-exclamation mr-2"></i>系统全局数据中心 (Data Center)</h4>
+                    <p class="text-xs text-red-700 mt-1 font-bold">【极度重要】浏览器清除缓存会导致数据丢失，请定期导出全系统备份！</p>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="exportFullSystem()" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 shadow text-sm font-bold transition"><i class="fa-solid fa-download mr-1"></i>导出全系统备份</button>
+                    <input type="file" id="import-system-file" style="display:none" onchange="importFullSystem(this)">
+                    <button onclick="document.getElementById('import-system-file').click()" class="bg-white text-red-600 border border-red-600 px-4 py-2 rounded hover:bg-red-50 shadow text-sm font-bold transition"><i class="fa-solid fa-upload mr-1"></i>导入全系统备份</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-lg p-6 min-h-[500px]">
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-5 border-b pb-3">
+                <h3 class="text-xl font-bold text-gray-800"><i class="fa-solid fa-clock-rotate-left mr-2 text-gray-600"></i>所有單據歷史紀錄</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="history-type-filter" onchange="renderHistory()" class="text-xs border border-gray-300 rounded px-2.5 py-1.5 bg-gray-50 outline-none">
+                        <option value="all">全部單據</option>
+                        <option value="unbilled">待請款出貨單</option>
+                        <option value="delivery">所有出貨單</option>
+                        <option value="invoice">所有請款單</option>
+                    </select>
+                    <input type="text" id="history-search-input" oninput="renderHistory()" placeholder="搜單號 / 客戶 / PO..." class="text-xs border border-gray-300 rounded px-3 py-1.5 outline-none focus:border-blue-500 w-44">
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left text-gray-600">
+                    <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                        <tr>
+                            <th class="px-2.5 py-2.5 whitespace-nowrap">單據編號 <span class="text-[10px] font-normal text-indigo-600 normal-case">(移入預覽)</span></th>
+                            <th class="px-2.5 py-2.5 whitespace-nowrap">日期</th>
+                            <th class="px-2.5 py-2.5 whitespace-nowrap">類型 / 狀態</th>
+                            <th class="px-2.5 py-2.5 whitespace-nowrap">客戶名稱</th>
+                            <th class="px-2.5 py-2.5 text-right whitespace-nowrap">金額</th>
+                            <th class="px-2.5 py-2.5 text-center whitespace-nowrap">款項到帳</th>
+                            <th class="px-2.5 py-2.5 text-center whitespace-nowrap">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <datalist id="sku-options"></datalist>
+
+    <script>
+        // === 0. 系統核心資料狀態 ===
+        let currentMode = 'invoice';
+        let runxinData = { products: [], clients: [], history: [], memos: [], ledger: [] };
+        let selectedClientIndex = null;      // 目前在客戶庫展開查看的客戶索引
+        let clientOrderFilter = 'all';       // 客戶訂單中心篩選條件
+        let pendingSourceDeliveryIds = [];   // 記錄目前正在製作的請款單是由哪些出貨單轉製而來
+        let autoStampEnabled = true;         // 請款單預設自動蓋章
+        let calYear = new Date().getFullYear();
+        let calMonth = new Date().getMonth(); // 0-11
+        let selectedCalDate = null;           // 'YYYY-MM-DD' 或 null (顯示整月)
+        let qrEnabled = true;                 // 單據預設顯示 QR Code
+        let qrBaseUrl = 'https://carpuse.cc'; // 預設主網域
+        let qrUpdateTimer = null;
+        let isViewerMode = false;             // 是否為手機掃碼檢視模式
+
+        // 出廠預設產品
+        const defaultProducts = [
+            { sku: "HG943-50W", category: "加热棒", desc: "HG943-50W 加热棒日规 (Heater JP Std)", price: 38 },
+            { sku: "RX-F200", category: "过滤器", desc: "RX-F200 壁挂式过滤器 (Hang-on Filter Small)", price: 25 },
+            { sku: "LED-S30", category: "照明", desc: "LED-S30 水草专用夹灯 30cm (Aquascape Light)", price: 45 }
+        ];
+
+        // === 工具函式：輕量提示與自訂確認框 ===
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const el = document.createElement('div');
+            const bg = type === 'error' ? 'bg-red-600' : (type === 'info' ? 'bg-indigo-700' : 'bg-gray-900');
+            el.className = `${bg} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-bold flex items-center gap-2 transition-opacity duration-300`;
+            el.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}"></i><span>${msg}</span>`;
+            container.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3000);
+        }
+
+        function openConfirm(message, onConfirm, title = '確認操作') {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+            const close = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            okBtn.onclick = () => { close(); if (onConfirm) onConfirm(); };
+            cancelBtn.onclick = close;
+        }
+
+        function autoResize(el) {
+            if (!el) return;
+            el.style.height = 'auto';
+            el.style.height = el.scrollHeight + 'px';
+        }
+
+        // 自動產生不重複的單據編號 (請款單 IV-YYYYMMDD-01，出貨單 DN-YYYYMMDD-01)
+        function generateNextDocNo(mode) {
+            const today = new Date().toISOString().split('T')[0].replace(/-/g, '');
+            const prefix = mode === 'delivery' ? `DN-${today}-` : `IV-${today}-`;
+            let maxSeq = 0;
+            runxinData.history.forEach(h => {
+                if (h.id && h.id.startsWith(prefix)) {
+                    const num = parseInt(h.id.slice(prefix.length), 10);
+                    if (!isNaN(num) && num > maxSeq) maxSeq = num;
+                }
+            });
+            return prefix + String(maxSeq + 1).padStart(2, '0');
+        }
+
+        // 計算某筆歷史單據的總數量
+        function getRecordTotalQty(record) {
+            let totalQty = 0;
+            (record.rows || []).forEach(r => {
+                if (r.type === 'item') totalQty += parseFloat(r.qty) || 0;
+            });
+            return totalQty;
+        }
+
+        // 取得某筆歷史單據內的 PO 摘要
+        function getRecordPOSummary(record) {
+            const pos = (record.rows || [])
+                .filter(r => r.type === 'header' && r.po && r.po.trim())
+                .map(r => r.po.trim());
+            if (pos.length > 0) return pos.join(', ');
+            return record.poRef || '-';
+        }
+
+        // 判斷某筆歷史單據是否屬於某客戶 (比對英文主名稱或中文名稱，容錯大小寫與前後空白)
+        function isRecordOfClient(record, client) {
+            const rEn = (record.clientEn || '').trim().toLowerCase();
+            const rCn = (record.clientCn || '').trim().toLowerCase();
+            const cEn = (client.en || '').trim().toLowerCase();
+            const cCn = (client.cn || '').trim().toLowerCase();
+            if (cEn && (rEn === cEn || rCn === cEn)) return true;
+            if (cCn && (rCn === cCn || rEn === cCn)) return true;
+            return false;
+        }
+
+        // === 1. 系統初始化與資料庫引擎 ===
+        function initSystem() {
+            const storedData = localStorage.getItem('runxin_erp_system_v7');
+            if (storedData) {
+                try {
+                    runxinData = JSON.parse(storedData);
+                    if (!Array.isArray(runxinData.products)) runxinData.products = defaultProducts;
+                    if (!Array.isArray(runxinData.clients)) runxinData.clients = [];
+                    if (!Array.isArray(runxinData.history)) runxinData.history = [];
+                    if (!Array.isArray(runxinData.memos)) runxinData.memos = [];
+                    if (!Array.isArray(runxinData.ledger)) runxinData.ledger = [];
+                } catch (e) {
+                    console.error("Data parse error", e);
+                    runxinData.products = defaultProducts;
+                }
+            } else {
+                runxinData.products = defaultProducts;
+            }
+            saveSystemData();
+
+            renderProducts();
+            renderClients();
+            renderHistory();
+            updateSkuDatalist();
+            updateClientDropdown();
+
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('inv-date').value = today;
+            document.getElementById('inv-no').value = generateNextDocNo('invoice');
+            const memoDateEl = document.getElementById('new-memo-date');
+            if (memoDateEl) memoDateEl.value = today;
+            const ledgerDateEl = document.getElementById('ledger-date');
+            if (ledgerDateEl) ledgerDateEl.value = today;
+
+            updateLedgerCategoryOptions();
+            renderDashboard();
+            renderCalendarAndLedger();
+
+            addPOHeader();
+            addInvoiceRow();
+
+            // 載入並繪製公司電子公章 (預設自動開啟)
+            const savedStampPref = localStorage.getItem('runxin_auto_stamp_v8');
+            autoStampEnabled = savedStampPref === null ? true : savedStampPref === 'true';
+            applyStampVisibility();
+            renderCompanyStamp();
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(() => renderCompanyStamp());
+            }
+
+            // 載入 QR Code 網域與開關設定
+            const savedBaseUrl = localStorage.getItem('runxin_qr_base_url_v9');
+            if (savedBaseUrl && savedBaseUrl.trim()) {
+                qrBaseUrl = savedBaseUrl.trim().replace(/\/+$/, '');
+            } else if (window.location.protocol.startsWith('http') && window.location.hostname && !window.location.hostname.includes('localhost') && !window.location.hostname.includes('127.0.0.1')) {
+                qrBaseUrl = window.location.origin + window.location.pathname.replace(/\/index\.html$/i, '').replace(/\/+$/, '');
+            }
+            const savedQrPref = localStorage.getItem('runxin_qr_enabled_v9');
+            qrEnabled = savedQrPref === null ? true : savedQrPref === 'true';
+            applyQRVisibility();
+
+            // 監聽製單區輸入變化，即時更新 QR Code 內容
+            const previewEl = document.getElementById('invoice-preview');
+            if (previewEl) {
+                previewEl.addEventListener('input', scheduleQRUpdate);
+                previewEl.addEventListener('change', scheduleQRUpdate);
+            }
+
+            // 檢查是否透過手機掃碼 (#v=...) 開啟
+            if (window.location.hash && window.location.hash.startsWith('#v=')) {
+                enterMobileViewerMode(window.location.hash.slice(3));
+            } else {
+                updateDocQRCode();
+            }
+        }
+
+        // === QR Code 壓縮生成與手機掃碼檢視引擎 ===
+        function buildCompactDocPayload() {
+            const rows = [];
+            document.querySelectorAll('#invoice-items-body tr.po-block-type').forEach(row => {
+                if (row.dataset.type === 'header') {
+                    rows.push(['h', row.querySelector('.po-input')?.value.trim() || '', row.querySelector('.date-input')?.value || '']);
+                } else if (row.dataset.type === 'item') {
+                    const sku = row.querySelector('.sku-input')?.value.trim() || '';
+                    const desc = row.querySelector('.desc-input')?.value.trim() || '';
+                    const qty = row.querySelector('.qty-input')?.value || '1';
+                    const price = currentMode === 'delivery' ? '' : (row.querySelector('.price-input')?.value || '0');
+                    const remark = row.querySelector('.remark-input')?.value.trim() || '';
+                    rows.push(['i', sku, desc, qty, price, remark]);
+                } else if (row.dataset.type === 'subtotal' && currentMode !== 'delivery') {
+                    rows.push(['s']);
+                }
+            });
+
+            return {
+                m: currentMode === 'delivery' ? 'd' : 'i',
+                no: document.getElementById('inv-no')?.value.trim() || '',
+                dt: document.getElementById('inv-date')?.value || '',
+                ref: document.getElementById('po-ref')?.value.trim() || '',
+                ce: document.getElementById('target-name-en')?.value.trim() || '',
+                cc: document.getElementById('target-name-cn')?.value.trim() || '',
+                ca: document.getElementById('target-address')?.value.trim() || '',
+                rm: currentMode === 'delivery' ? (document.getElementById('delivery-remarks')?.value.trim() || '') : '',
+                st: autoStampEnabled ? 1 : 0,
+                r: rows
+            };
+        }
+
+        function buildShareUrl() {
+            const payload = buildCompactDocPayload();
+            const jsonStr = JSON.stringify(payload);
+            const compressed = typeof LZString !== 'undefined'
+                ? LZString.compressToEncodedURIComponent(jsonStr)
+                : encodeURIComponent(jsonStr);
+            const cleanBase = (qrBaseUrl || 'https://carpuse.cc').replace(/\/+$/, '');
+            return `${cleanBase}/#v=${compressed}`;
+        }
+
+        function scheduleQRUpdate() {
+            if (isViewerMode) return;
+            if (qrUpdateTimer) clearTimeout(qrUpdateTimer);
+            qrUpdateTimer = setTimeout(updateDocQRCode, 250);
+        }
+
+        function updateDocQRCode() {
+            const canvas = document.getElementById('doc-qr-canvas');
+            const caption = document.getElementById('doc-qr-caption');
+            if (!canvas || typeof QRious === 'undefined') return;
+
+            const shareUrl = buildShareUrl();
+            if (shareUrl.length > 2200) {
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#64748b';
+                ctx.font = 'bold 10px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('品項較多', canvas.width / 2, canvas.height / 2 - 4);
+                ctx.fillText('請用連結分享', canvas.width / 2, canvas.height / 2 + 10);
+                if (caption) caption.textContent = '請複製連結';
+                return;
+            }
+
+            try {
+                new QRious({
+                    element: canvas,
+                    value: shareUrl,
+                    size: 160,
+                    level: 'L',
+                    background: '#ffffff',
+                    foreground: '#111827'
+                });
+                canvas.style.width = '76px';
+                canvas.style.height = '76px';
+                if (caption) caption.textContent = '掃碼存PDF';
+            } catch (e) {
+                console.error('QR render error:', e);
+            }
+        }
+
+        function applyQRVisibility() {
+            const box = document.getElementById('doc-qr-box');
+            const btn = document.getElementById('btn-toggle-qr');
+            const label = document.getElementById('qr-btn-label');
+            if (!box) return;
+            if (qrEnabled) {
+                box.classList.remove('qr-hidden');
+                if (btn) btn.className = "bg-indigo-50 text-indigo-700 border border-indigo-300 hover:bg-indigo-100 px-2.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition";
+                if (label) label.textContent = "QR開";
+            } else {
+                box.classList.add('qr-hidden');
+                if (btn) btn.className = "bg-gray-100 text-gray-500 border border-gray-300 hover:bg-gray-200 px-2.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition";
+                if (label) label.textContent = "QR關";
+            }
+        }
+
+        function toggleQRCode() {
+            qrEnabled = !qrEnabled;
+            localStorage.setItem('runxin_qr_enabled_v9', String(qrEnabled));
+            applyQRVisibility();
+            if (qrEnabled) updateDocQRCode();
+            showToast(qrEnabled ? '已開啟單據 QR Code' : '已隱藏單據 QR Code', 'info');
+        }
+
+        function openShareModal() {
+            const url = buildShareUrl();
+            document.getElementById('qr-base-url-input').value = qrBaseUrl;
+            document.getElementById('share-url-preview').value = url;
+            const badge = document.getElementById('qr-url-length-badge');
+            if (url.length > 2200) {
+                badge.className = 'text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold';
+                badge.textContent = `連結較長 (${url.length}字)，建議直接複製傳送`;
+            } else {
+                badge.className = 'text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold';
+                badge.textContent = `可正常掃碼 (${url.length}字)`;
+            }
+            const modal = document.getElementById('share-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeShareModal() {
+            const modal = document.getElementById('share-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveQrBaseUrl() {
+            let val = (document.getElementById('qr-base-url-input').value || '').trim().replace(/\/+$/, '');
+            if (!val) val = 'https://carpuse.cc';
+            if (!/^https?:\/\//i.test(val)) val = 'https://' + val;
+            qrBaseUrl = val;
+            localStorage.setItem('runxin_qr_base_url_v9', qrBaseUrl);
+            updateDocQRCode();
+            openShareModal();
+            showToast(`已更新專屬網址為：${qrBaseUrl}`);
+        }
+
+        function copyShareUrl() {
+            const textarea = document.getElementById('share-url-preview');
+            if (!textarea) return;
+            textarea.select();
+            textarea.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('單據分享連結已複製，可直接貼給客戶！');
+            } catch (e) {
+                showToast('複製失敗，請手動全選複製', 'error');
+            }
+        }
+
+        function enterMobileViewerMode(encodedStr) {
+            try {
+                const rawJson = typeof LZString !== 'undefined'
+                    ? LZString.decompressFromEncodedURIComponent(encodedStr)
+                    : decodeURIComponent(encodedStr);
+                if (!rawJson) throw new Error('Empty payload');
+                const data = JSON.parse(rawJson);
+
+                isViewerMode = true;
+                document.body.classList.add('viewer-mode');
+
+                // 還原單據內容
+                const mode = data.m === 'd' ? 'delivery' : 'invoice';
+                setMode(mode, false);
+                document.getElementById('inv-no').value = data.no || '';
+                document.getElementById('inv-date').value = data.dt || '';
+                document.getElementById('po-ref').value = data.ref || '';
+                document.getElementById('target-name-en').value = data.ce || '';
+                document.getElementById('target-name-cn').value = data.cc || '';
+                document.getElementById('target-address').value = data.ca || '';
+                document.getElementById('delivery-remarks').value = data.rm || '';
+
+                autoStampEnabled = data.st !== 0;
+                applyStampVisibility();
+                renderCompanyStamp();
+
+                const tbody = document.getElementById('invoice-items-body');
+                tbody.innerHTML = '';
+                (data.r || []).forEach(r => {
+                    if (r[0] === 'h') addPOHeader(r[1] || '', r[2] || '');
+                    else if (r[0] === 'i') addInvoiceRow(r[1] || '', r[2] || '', r[3] || 1, r[4] || 0, r[5] || '');
+                    else if (r[0] === 's') addSubtotalRow();
+                });
+
+                calculateTotal();
+                syncPrintMirrors();
+                updateDocQRCode();
+
+                const modeName = mode === 'delivery' ? '出貨單' : '請款單';
+                const titleEl = document.getElementById('viewer-bar-title');
+                if (titleEl) titleEl.textContent = `${data.no || '單據'} (${modeName})`;
+                document.title = `${data.no || 'document'}_${modeName}`;
+            } catch (e) {
+                console.error('Viewer decode error:', e);
+                showToast('單據連結解析失敗，請確認連結是否完整', 'error');
+            }
+        }
+
+        function exitViewerMode() {
+            isViewerMode = false;
+            document.body.classList.remove('viewer-mode');
+            history.replaceState(null, '', window.location.pathname);
+            switchTab('dashboard');
+            showToast('已返回完整 ERP 系統');
+        }
+
+        function downloadMobilePDF() {
+            if (typeof html2pdf === 'undefined') {
+                printPDF();
+                return;
+            }
+            const btn = document.getElementById('btn-mobile-pdf');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 生成中...'; }
+
+            calculateTotal();
+            syncPrintMirrors();
+            const element = document.getElementById('invoice-preview');
+            document.body.classList.add('is-exporting');
+
+            const docNo = document.getElementById('inv-no').value.trim() || 'document';
+            const modeName = currentMode === 'delivery' ? '送货单' : '请款单';
+            const filename = `${docNo}_${modeName}.pdf`;
+
+            const opt = {
+                margin: [8, 6, 8, 6],
+                filename: filename,
+                image: { type: 'jpeg', quality: 0.95 },
+                html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: ['css', 'legacy'] }
+            };
+
+            html2pdf().set(opt).from(element).save().then(() => {
+                showToast('PDF 已開始下載！');
+            }).catch(err => {
+                console.error(err);
+                showToast('手機生成 PDF 失敗，改以列印開啟', 'error');
+                window.print();
+            }).finally(() => {
+                document.body.classList.remove('is-exporting');
+                if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+            });
+        }
+
+        async function shareDocumentToClient() {
+            const docNo = document.getElementById('inv-no').value.trim() || 'document';
+            const modeName = currentMode === 'delivery' ? '出貨單' : '請款單';
+            const shareUrl = window.location.href.includes('#v=') ? window.location.href : buildShareUrl();
+
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: `潤鑫水族 ${modeName} ${docNo}`,
+                        text: `您好，這是您的${modeName}（單號：${docNo}），點開即可查看並下載 PDF：`,
+                        url: shareUrl
+                    });
+                    return;
+                } catch (e) {
+                    if (e && e.name === 'AbortError') return;
+                }
+            }
+            // 不支援原生分享時，改為複製連結
+            const temp = document.createElement('textarea');
+            temp.value = shareUrl;
+            document.body.appendChild(temp);
+            temp.select();
+            try { document.execCommand('copy'); showToast('已複製單據連結，可直接貼到微信 / LINE 傳給客戶！'); }
+            catch (err) { showToast('請點右上角瀏覽器選單進行分享', 'info'); }
+            temp.remove();
+        }
+
+        // === 電子公章繪製與開關控制 (东莞市万江润鑫水族器材用品厂) ===
+        function renderCompanyStamp() {
+            const canvas = document.getElementById('company-stamp-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const size = canvas.width;
+            const cx = size / 2;
+            const cy = size / 2;
+            const stampColor = '#d41d1d';
+
+            ctx.clearRect(0, 0, size, size);
+
+            // 1. 繪製外圈紅框
+            ctx.save();
+            ctx.strokeStyle = stampColor;
+            ctx.lineWidth = 13;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 216, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // 2. 繪製中央紅色五角星
+            ctx.save();
+            ctx.fillStyle = stampColor;
+            ctx.beginPath();
+            const outerR = 68;
+            const innerR = 26.5;
+            for (let i = 0; i < 10; i++) {
+                const r = i % 2 === 0 ? outerR : innerR;
+                const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+                const x = cx + r * Math.cos(angle);
+                const y = cy + r * Math.sin(angle);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // 3. 環形排布簡體中文廠名 (順時針均勻分布於上方圓弧)
+            const text = '东莞市万江润鑫水族器材用品厂';
+            const chars = text.split('');
+            const startDeg = -126; // 左下約 7:45 方向起筆
+            const endDeg = 126;    // 右下約 4:15 方向收尾
+            const stepDeg = (endDeg - startDeg) / (chars.length - 1);
+            const textRadius = 156;
+
+            ctx.save();
+            ctx.fillStyle = stampColor;
+            ctx.font = '900 44px "Noto Serif SC", "SimSun", "STSong", "Songti SC", serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            chars.forEach((ch, idx) => {
+                const rad = ((startDeg + idx * stepDeg) * Math.PI) / 180;
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(rad);
+                ctx.translate(0, -textRadius);
+                ctx.scale(0.80, 1.24); // 經典公章修長字體比例
+                ctx.fillText(ch, 0, 0);
+                ctx.restore();
+            });
+            ctx.restore();
+
+            // 4. 輕微印泥紙紋顆粒感 (固定種子確保每次顯示一致)
+            ctx.save();
+            ctx.globalCompositeOperation = 'destination-out';
+            let seed = 20261205;
+            const nextRand = () => {
+                seed = (seed * 1664525 + 1013904223) % 4294967296;
+                return seed / 4294967296;
+            };
+            for (let i = 0; i < 420; i++) {
+                const x = nextRand() * size;
+                const y = nextRand() * size;
+                const r = 0.7 + nextRand() * 1.4;
+                ctx.fillStyle = `rgba(0,0,0,${0.18 + nextRand() * 0.35})`;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        function applyStampVisibility() {
+            const wrap = document.getElementById('invoice-stamp-wrap');
+            const btn = document.getElementById('btn-toggle-stamp');
+            const label = document.getElementById('stamp-btn-label');
+            if (!wrap || !btn || !label) return;
+            if (autoStampEnabled) {
+                wrap.classList.remove('stamp-hidden');
+                btn.className = "invoice-only bg-red-50 text-red-700 border border-red-300 hover:bg-red-100 px-2.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition";
+                label.textContent = "已蓋章";
+            } else {
+                wrap.classList.add('stamp-hidden');
+                btn.className = "invoice-only bg-gray-100 text-gray-500 border border-gray-300 hover:bg-gray-200 px-2.5 py-1.5 rounded text-xs font-bold flex items-center gap-1.5 transition";
+                label.textContent = "未蓋章";
+            }
+        }
+
+        function toggleCompanyStamp() {
+            autoStampEnabled = !autoStampEnabled;
+            localStorage.setItem('runxin_auto_stamp_v8', String(autoStampEnabled));
+            applyStampVisibility();
+            scheduleQRUpdate();
+            showToast(autoStampEnabled ? '已開啟請款單自動蓋章' : '已關閉請款單電子印章', 'info');
+        }
+
+        function saveSystemData() {
+            try {
+                localStorage.setItem('runxin_erp_system_v7', JSON.stringify(runxinData));
+            } catch (e) {
+                console.error(e);
+                showToast('儲存空間已滿，請先匯出備份並清理舊紀錄！', 'error');
+            }
+        }
+
+        // === 2. 導航與模式切換 ===
+        function switchTab(tabName) {
+            hideOrderPreviewNow();
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.getElementById('tab-' + tabName).classList.add('active');
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.className = "nav-btn px-3 py-2 rounded text-sm font-bold text-gray-300 transition hover:bg-gray-700";
+            });
+            document.querySelector(`.nav-btn[data-tab="${tabName}"]`).className = "nav-btn px-3 py-2 rounded text-sm font-bold bg-blue-600 text-white transition hover:bg-blue-500";
+            if (tabName === 'dashboard') {
+                renderDashboard();
+            } else if (tabName === 'calendar') {
+                renderCalendarAndLedger();
+            } else if (tabName === 'clients') {
+                renderClients();
+                if (selectedClientIndex !== null && runxinData.clients[selectedClientIndex]) {
+                    renderSelectedClientOrders();
+                }
+            } else if (tabName === 'history') {
+                renderHistory();
+            }
+        }
+
+        function setMode(mode, autoUpdatePrefix = false) {
+            currentMode = mode;
+            const body = document.body;
+            const btnInv = document.getElementById('btn-mode-invoice');
+            const btnDel = document.getElementById('btn-mode-delivery');
+            const title = document.getElementById('doc-title');
+            const sub = document.getElementById('doc-subtitle');
+            const noInput = document.getElementById('inv-no');
+
+            if (mode === 'delivery') {
+                body.classList.remove('mode-invoice'); body.classList.add('mode-delivery');
+                btnDel.className = "px-3 py-1.5 rounded-md text-sm font-bold bg-white shadow text-blue-600 border border-gray-200";
+                btnInv.className = "px-3 py-1.5 rounded-md text-sm font-bold text-gray-500 hover:text-gray-700";
+                title.innerText = "DELIVERY NOTE"; sub.innerText = "出货单 / 送货单";
+                document.querySelectorAll('.po-header-cell').forEach(el => el.colSpan = 5);
+                document.querySelectorAll('.po-subtotal-cell').forEach(el => el.colSpan = 3);
+                if (autoUpdatePrefix && (!noInput.value || noInput.value.startsWith('IV-'))) {
+                    noInput.value = generateNextDocNo('delivery');
+                }
+            } else {
+                body.classList.remove('mode-delivery'); body.classList.add('mode-invoice');
+                btnInv.className = "px-3 py-1.5 rounded-md text-sm font-bold bg-white shadow text-blue-600 border border-gray-200";
+                btnDel.className = "px-3 py-1.5 rounded-md text-sm font-bold text-gray-500 hover:text-gray-700";
+                title.innerText = "INVOICE"; sub.innerText = "请款单 (汇总)";
+                document.querySelectorAll('.po-header-cell').forEach(el => el.colSpan = 7);
+                document.querySelectorAll('.po-subtotal-cell').forEach(el => el.colSpan = 5);
+                if (autoUpdatePrefix && (!noInput.value || noInput.value.startsWith('DN-'))) {
+                    noInput.value = generateNextDocNo('invoice');
+                }
+            }
+            calculateTotal();
+        }
+
+        function updateLinkedBanner() {
+            const banner = document.getElementById('linked-delivery-banner');
+            const textEl = document.getElementById('linked-delivery-text');
+            if (currentMode === 'invoice' && pendingSourceDeliveryIds.length > 0) {
+                textEl.textContent = pendingSourceDeliveryIds.join('、');
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function clearLinkedDeliveries() {
+            pendingSourceDeliveryIds = [];
+            updateLinkedBanner();
+        }
+
+        // === 3. 產品庫邏輯 ===
+        function renderProducts() {
+            const tbody = document.getElementById('db-table-body');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            runxinData.products.forEach((p, i) => {
+                tbody.innerHTML += `<tr class="bg-white border-b hover:bg-gray-50"><td class="px-4 py-2.5 font-medium">${p.sku}</td><td class="px-4 py-2.5">${p.category || ''}</td><td class="px-4 py-2.5">${p.desc}</td><td class="px-4 py-2.5 text-right">${parseFloat(p.price || 0).toFixed(2)}</td><td class="px-4 py-2.5 text-center"><button onclick="deleteProduct(${i})" class="text-red-500 hover:text-red-700"><i class="fa-solid fa-trash"></i></button></td></tr>`;
+            });
+            const countEl = document.getElementById('product-count');
+            if (countEl) countEl.innerText = runxinData.products.length;
+        }
+
+        function addProductToDB() {
+            const sku = document.getElementById('new-sku').value.trim();
+            const cat = document.getElementById('new-cat').value.trim();
+            const desc = document.getElementById('new-desc').value.trim();
+            const price = parseFloat(document.getElementById('new-price').value);
+            if (!sku || !desc || isNaN(price)) { showToast("請填寫完整產品資料！", "error"); return; }
+            if (runxinData.products.some(p => p.sku === sku)) { showToast("SKU 已存在！", "error"); return; }
+            runxinData.products.push({ sku, category: cat, desc, price });
+            saveSystemData(); renderProducts(); updateSkuDatalist();
+            document.getElementById('new-sku').value = '';
+            document.getElementById('new-desc').value = '';
+            document.getElementById('new-price').value = '';
+            showToast(`已新增產品：${sku}`);
+        }
+
+        function deleteProduct(i) {
+            openConfirm('確定刪除此產品？', () => {
+                runxinData.products.splice(i, 1);
+                saveSystemData(); renderProducts(); updateSkuDatalist();
+                showToast('產品已刪除');
+            });
+        }
+
+        function updateSkuDatalist() {
+            const datalist = document.getElementById('sku-options');
+            if (!datalist) return;
+            datalist.innerHTML = '';
+            runxinData.products.forEach(p => {
+                const option = document.createElement('option');
+                option.value = p.sku;
+                option.label = `${p.desc} - ¥${p.price}`;
+                datalist.appendChild(option);
+            });
+        }
+
+        function exportProducts() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(runxinData.products, null, 2));
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().split('T')[0];
+            a.setAttribute("href", dataStr);
+            a.setAttribute("download", `Runxin_Products_Only_${dateStr}.json`);
+            document.body.appendChild(a); a.click(); a.remove();
+            showToast('產品庫備份已下載');
+        }
+
+        function importProducts(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const loadedData = JSON.parse(e.target.result);
+                    if (Array.isArray(loadedData)) {
+                        openConfirm(`導入將覆蓋目前的「產品庫」資料（共 ${loadedData.length} 筆），客戶與歷史單據將保留。\n\n確定執行？`, () => {
+                            runxinData.products = loadedData;
+                            saveSystemData(); renderProducts(); updateSkuDatalist();
+                            showToast(`成功導入 ${runxinData.products.length} 筆產品資料！`);
+                        });
+                    } else { showToast("文件格式錯誤，這不是有效的產品庫 JSON。", "error"); }
+                } catch (error) { showToast("讀取失敗，文件可能已損壞。", "error"); }
+            };
+            reader.readAsText(file);
+            input.value = '';
+        }
+
+        // === 4. 客戶庫與專屬訂單中心邏輯 ===
+        function renderClients() {
+            const tbody = document.getElementById('client-table-body');
+            if (!tbody) return;
+            const keyword = (document.getElementById('client-search-input')?.value || '').trim().toLowerCase();
+            tbody.innerHTML = '';
+
+            if (runxinData.clients.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-gray-400">尚未建立客戶檔案，請在上方新增客戶資料</td></tr>`;
+                return;
+            }
+
+            let shownCount = 0;
+            runxinData.clients.forEach((c, i) => {
+                if (keyword) {
+                    const hay = `${c.en || ''} ${c.cn || ''} ${c.addr || ''}`.toLowerCase();
+                    if (!hay.includes(keyword)) return;
+                }
+                shownCount++;
+
+                // 統計此客戶的歷史單據數
+                const clientOrders = runxinData.history.filter(h => isRecordOfClient(h, c));
+                const delCount = clientOrders.filter(h => h.mode === 'delivery').length;
+                const unbilledCount = clientOrders.filter(h => h.mode === 'delivery' && !h.billedInvoiceId).length;
+                const invCount = clientOrders.filter(h => h.mode !== 'delivery').length;
+                const isSelected = selectedClientIndex === i;
+
+                tbody.innerHTML += `
+                    <tr onclick="openClientOrders(${i})" class="cursor-pointer border-b transition ${isSelected ? 'bg-indigo-50 ring-1 ring-inset ring-indigo-300' : 'bg-white hover:bg-gray-50'}">
+                        <td class="px-4 py-3 font-bold text-gray-800">${c.en}</td>
+                        <td class="px-4 py-3">${c.cn || '-'}</td>
+                        <td class="px-4 py-3">
+                            <div class="flex flex-wrap gap-1.5 text-xs">
+                                <span class="bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-bold">出貨 ${delCount}</span>
+                                ${unbilledCount > 0 ? `<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold">待請款 ${unbilledCount}</span>` : ''}
+                                <span class="bg-green-100 text-green-800 px-2 py-0.5 rounded font-bold">請款 ${invCount}</span>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 text-center" onclick="event.stopPropagation()">
+                            <button onclick="openClientOrders(${i})" class="text-indigo-600 hover:text-indigo-900 font-bold text-xs bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded mr-2">
+                                <i class="fa-solid fa-folder-open mr-1"></i>查訂單
+                            </button>
+                            <button onclick="deleteClient(${i})" class="text-red-400 hover:text-red-600" title="刪除客戶"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+            });
+
+            if (shownCount === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-6 text-center text-gray-400">找不到符合「${keyword}」的客戶</td></tr>`;
+            }
+        }
+
+        function addClientToDB() {
+            const en = document.getElementById('new-client-en').value.trim();
+            const cn = document.getElementById('new-client-cn').value.trim();
+            const addr = document.getElementById('new-client-addr').value.trim();
+            if (!en) { showToast("客戶主名稱為必填！", "error"); return; }
+            runxinData.clients.push({ en, cn, addr });
+            saveSystemData(); renderClients(); updateClientDropdown();
+            document.getElementById('new-client-en').value = '';
+            document.getElementById('new-client-cn').value = '';
+            document.getElementById('new-client-addr').value = '';
+            showToast(`已新增客戶：${en}`);
+        }
+
+        function deleteClient(i) {
+            openConfirm('確定刪除此客戶檔案？（不影響已儲存的歷史單據）', () => {
+                if (selectedClientIndex === i) closeClientOrdersPanel();
+                else if (selectedClientIndex !== null && selectedClientIndex > i) selectedClientIndex--;
+                runxinData.clients.splice(i, 1);
+                saveSystemData(); renderClients(); updateClientDropdown();
+                showToast('客戶資料已刪除');
+            });
+        }
+
+        function updateClientDropdown() {
+            const select = document.getElementById('quick-client-select');
+            if (!select) return;
+            select.innerHTML = '<option value="">-- 快速載入客戶 --</option>';
+            runxinData.clients.forEach((c, i) => {
+                select.innerHTML += `<option value="${i}">${c.en}${c.cn ? ' (' + c.cn + ')' : ''}</option>`;
+            });
+        }
+
+        function loadClientIntoDoc(clientObj = null) {
+            let client = clientObj;
+            if (!client) {
+                const select = document.getElementById('quick-client-select');
+                if (select.value === "") return;
+                client = runxinData.clients[select.value];
+            }
+            if (!client) return;
+            const enEl = document.getElementById('target-name-en');
+            const cnEl = document.getElementById('target-name-cn');
+            const addrEl = document.getElementById('target-address');
+            enEl.value = client.en || '';
+            cnEl.value = client.cn || '';
+            addrEl.value = client.addr || '';
+            autoResize(enEl);
+            autoResize(addrEl);
+            if (!clientObj) showToast(`已載入客戶：${client.en}`);
+        }
+
+        // 展開客戶專屬訂單中心
+        function openClientOrders(clientIndex) {
+            selectedClientIndex = clientIndex;
+            clientOrderFilter = 'all';
+            document.getElementById('client-order-search').value = '';
+            updateClientFilterButtons();
+            renderClients();
+
+            const panel = document.getElementById('client-orders-panel');
+            panel.classList.remove('hidden');
+            renderSelectedClientOrders();
+            panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function closeClientOrdersPanel() {
+            selectedClientIndex = null;
+            document.getElementById('client-orders-panel').classList.add('hidden');
+            renderClients();
+        }
+
+        function setClientOrderFilter(filter) {
+            clientOrderFilter = filter;
+            updateClientFilterButtons();
+            renderSelectedClientOrders();
+        }
+
+        function updateClientFilterButtons() {
+            document.querySelectorAll('.client-filter-btn').forEach(btn => {
+                if (btn.dataset.cfilter === clientOrderFilter) {
+                    btn.className = "client-filter-btn px-3 py-1 rounded text-xs font-bold bg-indigo-600 text-white";
+                } else {
+                    btn.className = "client-filter-btn px-3 py-1 rounded text-xs font-bold bg-white text-gray-600 border hover:bg-gray-100";
+                }
+            });
+        }
+
+        function renderSelectedClientOrders() {
+            if (selectedClientIndex === null || !runxinData.clients[selectedClientIndex]) return;
+            const client = runxinData.clients[selectedClientIndex];
+            document.getElementById('selected-client-title').textContent = `${client.en}${client.cn ? ' / ' + client.cn : ''}`;
+            document.getElementById('selected-client-sub').textContent = client.addr || '（未填寫地址）';
+
+            // 找出該客戶所有歷史單據並保留原索引
+            const allClientEntries = runxinData.history
+                .map((record, origIndex) => ({ record, origIndex }))
+                .filter(entry => isRecordOfClient(entry.record, client));
+
+            // 計算 KPI
+            const deliveries = allClientEntries.filter(e => e.record.mode === 'delivery');
+            const unbilled = deliveries.filter(e => !e.record.billedInvoiceId);
+            const invoices = allClientEntries.filter(e => e.record.mode !== 'delivery');
+            const totalInvoicedAmt = invoices.reduce((sum, e) => sum + (parseFloat(e.record.total) || 0), 0);
+
+            document.getElementById('client-kpi-delivery').textContent = deliveries.length;
+            document.getElementById('client-kpi-unbilled').textContent = unbilled.length;
+            document.getElementById('client-kpi-invoice').textContent = invoices.length;
+            document.getElementById('client-kpi-total').textContent = `¥${totalInvoicedAmt.toFixed(2)}`;
+
+            // 套用篩選與搜尋
+            const kw = (document.getElementById('client-order-search')?.value || '').trim().toLowerCase();
+            const filtered = allClientEntries.filter(({ record }) => {
+                if (clientOrderFilter === 'delivery' && record.mode !== 'delivery') return false;
+                if (clientOrderFilter === 'unbilled' && !(record.mode === 'delivery' && !record.billedInvoiceId)) return false;
+                if (clientOrderFilter === 'invoice' && record.mode === 'delivery') return false;
+                if (kw) {
+                    const poSum = getRecordPOSummary(record);
+                    const hay = `${record.id} ${record.date} ${poSum} ${record.remarks || ''}`.toLowerCase();
+                    if (!hay.includes(kw)) return false;
+                }
+                return true;
+            });
+
+            const tbody = document.getElementById('client-orders-tbody');
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-gray-400">此分類下尚無單據紀錄</td></tr>`;
+                return;
+            }
+
+            filtered.forEach(({ record: h, origIndex }) => {
+                const isDel = h.mode === 'delivery';
+                const poSum = getRecordPOSummary(h);
+
+                let statusBadge = '';
+                if (isDel) {
+                    statusBadge = h.billedInvoiceId
+                        ? `<div class="inline-flex items-center gap-1 whitespace-nowrap"><span class="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">出貨單</span><span class="bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-bold whitespace-nowrap" title="關聯請款單：${escapeHtml(h.billedInvoiceId)}">已請款</span></div>`
+                        : `<div class="inline-flex items-center gap-1 whitespace-nowrap"><span class="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">出貨單</span><span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">待請款</span></div>`;
+                } else {
+                    statusBadge = h.isPaid
+                        ? `<div class="inline-flex items-center gap-1 whitespace-nowrap"><span class="bg-green-100 text-green-800 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">請款單</span><span class="bg-emerald-600 text-white px-1.5 py-0.5 rounded font-bold whitespace-nowrap">已到帳</span></div>`
+                        : `<div class="inline-flex items-center gap-1 whitespace-nowrap"><span class="bg-green-100 text-green-800 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">請款單</span><span class="bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">待收款</span></div>`;
+                }
+
+                const checkboxHtml = isDel
+                    ? `<input type="checkbox" class="client-delivery-checkbox w-4 h-4 accent-amber-500 cursor-pointer" value="${origIndex}">`
+                    : `<span class="text-gray-300">-</span>`;
+
+                // 金額欄位：僅請款單顯示金額，出貨單留空
+                const amountHtml = isDel
+                    ? ''
+                    : `<span class="font-bold text-green-700 whitespace-nowrap">¥${parseFloat(h.total || 0).toFixed(2)}</span>`;
+
+                // 款項到帳勾選欄：僅請款單顯示，勾選後自動連動每月收支
+                const paidCellHtml = isDel
+                    ? `<span class="text-gray-300">-</span>`
+                    : `<label class="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap" onclick="event.stopPropagation()">
+                            <input type="checkbox" ${h.isPaid ? 'checked' : ''} onchange="toggleInvoicePaid(${origIndex}, this.checked)" class="w-4 h-4 accent-emerald-600 cursor-pointer">
+                            <span class="${h.isPaid ? 'text-emerald-700 font-bold' : 'text-gray-400'}">${h.isPaid ? '已到帳' : '未到帳'}</span>
+                       </label>`;
+
+                tbody.innerHTML += `
+                    <tr class="bg-white border-b hover:bg-indigo-50/40 transition"
+                        onmouseenter="showOrderPreview(event, ${origIndex}, this)"
+                        onmouseleave="scheduleHideOrderPreview()">
+                        <td class="px-2.5 py-2.5 text-center whitespace-nowrap">${checkboxHtml}</td>
+                        <td class="px-2.5 py-2.5 font-bold text-gray-900 whitespace-nowrap">
+                            <span class="border-b border-dashed border-indigo-400 pb-0.5 cursor-help inline-flex items-center gap-1 whitespace-nowrap">
+                                <i class="fa-regular fa-eye text-[10px] text-indigo-400"></i>${escapeHtml(h.id)}
+                            </span>
+                        </td>
+                        <td class="px-2.5 py-2.5 text-gray-500 whitespace-nowrap">${escapeHtml(h.date || '-')}</td>
+                        <td class="px-2.5 py-2.5 whitespace-nowrap">${statusBadge}</td>
+                        <td class="px-2.5 py-2.5 truncate max-w-[115px]" title="${escapeHtml(poSum)}">${escapeHtml(poSum)}</td>
+                        <td class="px-2.5 py-2.5 text-right whitespace-nowrap">${amountHtml}</td>
+                        <td class="px-2.5 py-2.5 text-center whitespace-nowrap">${paidCellHtml}</td>
+                        <td class="px-2.5 py-2.5 text-center whitespace-nowrap">
+                            <button onclick="loadRecord(${origIndex})" class="text-indigo-600 hover:text-indigo-900 font-bold mr-2" title="載入查看或列印"><i class="fa-solid fa-folder-open"></i> 載入</button>
+                            ${isDel ? `<button onclick="convertHistoryDeliveryToInvoice(${origIndex})" class="bg-amber-100 text-amber-800 hover:bg-amber-200 px-2 py-0.5 rounded font-bold mr-1" title="直接轉成請款單"><i class="fa-solid fa-file-invoice-dollar mr-0.5"></i>轉請款</button>` : ''}
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        // === 4.5 訂單懸浮快速預覽小視窗引擎 ===
+        let previewHideTimer = null;
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function cancelHideOrderPreview() {
+            if (previewHideTimer) {
+                clearTimeout(previewHideTimer);
+                previewHideTimer = null;
+            }
+        }
+
+        function scheduleHideOrderPreview() {
+            cancelHideOrderPreview();
+            previewHideTimer = setTimeout(() => {
+                hideOrderPreviewNow();
+            }, 180);
+        }
+
+        function hideOrderPreviewNow() {
+            cancelHideOrderPreview();
+            const pop = document.getElementById('order-hover-preview');
+            if (pop) pop.classList.add('hidden');
+        }
+
+        function showOrderPreview(event, historyIndex, rowEl) {
+            cancelHideOrderPreview();
+            const h = runxinData.history[historyIndex];
+            const pop = document.getElementById('order-hover-preview');
+            if (!h || !pop) return;
+
+            const isDel = h.mode === 'delivery';
+            const totalQty = getRecordTotalQty(h);
+            const rows = h.rows || [];
+
+            // 1. 標題列
+            const badge = isDel
+                ? (h.billedInvoiceId
+                    ? `<span class="bg-blue-500/30 text-blue-100 border border-blue-400/40 px-2 py-0.5 rounded text-[11px] font-bold">出貨單</span><span class="bg-emerald-500/30 text-emerald-100 border border-emerald-400/40 px-2 py-0.5 rounded text-[11px] font-bold">已請款 (${escapeHtml(h.billedInvoiceId)})</span>`
+                    : `<span class="bg-blue-500/30 text-blue-100 border border-blue-400/40 px-2 py-0.5 rounded text-[11px] font-bold">出貨單</span><span class="bg-amber-500/30 text-amber-100 border border-amber-400/40 px-2 py-0.5 rounded text-[11px] font-bold">待請款</span>`)
+                : `<span class="bg-emerald-500/30 text-emerald-100 border border-emerald-400/40 px-2 py-0.5 rounded text-[11px] font-bold">請款單</span>`;
+
+            document.getElementById('preview-pop-header').innerHTML = `
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-bold text-sm tracking-wide">${escapeHtml(h.id)}</span>
+                    ${badge}
+                </div>
+                <span class="text-xs text-slate-300 flex-shrink-0"><i class="fa-regular fa-calendar mr-1"></i>${escapeHtml(h.date || '-')}</span>
+            `;
+
+            // 2. 明細表格
+            let tableRowsHtml = '';
+            let seq = 1;
+            rows.forEach(r => {
+                if (r.type === 'header') {
+                    const colCount = isDel ? 5 : 7;
+                    tableRowsHtml += `
+                        <tr class="bg-indigo-50 text-indigo-900 font-bold border-y border-indigo-100">
+                            <td colspan="${colCount}" class="px-2 py-1 text-[11px]">
+                                PO: ${escapeHtml(r.po || '未填寫')} ${r.date ? `<span class="ml-2 font-normal text-indigo-600">(${escapeHtml(r.date)})</span>` : ''}
+                            </td>
+                        </tr>`;
+                } else if (r.type === 'item') {
+                    const q = parseFloat(r.qty) || 0;
+                    const p = parseFloat(r.price) || 0;
+                    const sub = (q * p).toFixed(2);
+                    tableRowsHtml += `
+                        <tr class="border-b border-gray-100 hover:bg-gray-50">
+                            <td class="px-1.5 py-1.5 text-center text-gray-400">${seq++}</td>
+                            <td class="px-1.5 py-1.5 font-bold text-gray-800 break-all">${escapeHtml(r.sku || '-')}</td>
+                            <td class="px-1.5 py-1.5 text-gray-700">${escapeHtml(r.desc || '-')}</td>
+                            <td class="px-1.5 py-1.5 text-center font-bold text-gray-900">${q}</td>
+                            ${isDel ? '' : `<td class="px-1.5 py-1.5 text-right text-gray-600">${p.toFixed(2)}</td><td class="px-1.5 py-1.5 text-right font-bold text-gray-900">${sub}</td>`}
+                            <td class="px-1.5 py-1.5 text-gray-500">${escapeHtml(r.remark || '')}</td>
+                        </tr>`;
+                }
+            });
+
+            if (!tableRowsHtml) {
+                tableRowsHtml = `<tr><td colspan="${isDel ? 5 : 7}" class="py-4 text-center text-gray-400">此單據無產品明細</td></tr>`;
+            }
+
+            document.getElementById('preview-pop-body').innerHTML = `
+                <div class="text-[11px] text-gray-500 mb-2 flex justify-between gap-2">
+                    <span class="truncate"><strong>客戶：</strong>${escapeHtml(h.clientEn || h.clientCn || '-')}</span>
+                    ${h.poRef ? `<span class="truncate text-indigo-700 font-semibold">${escapeHtml(h.poRef)}</span>` : ''}
+                </div>
+                <table class="w-full text-[11px] text-left border-collapse">
+                    <thead class="bg-gray-100 text-gray-700">
+                        <tr>
+                            <th class="px-1.5 py-1 text-center w-8">#</th>
+                            <th class="px-1.5 py-1 w-28">SKU</th>
+                            <th class="px-1.5 py-1">產品名稱</th>
+                            <th class="px-1.5 py-1 text-center w-10">數量</th>
+                            ${isDel ? '' : `<th class="px-1.5 py-1 text-right w-14">單價</th><th class="px-1.5 py-1 text-right w-16">總價</th>`}
+                            <th class="px-1.5 py-1 w-20">備註</th>
+                        </tr>
+                    </thead>
+                    <tbody>${tableRowsHtml}</tbody>
+                </table>
+                ${isDel && h.remarks ? `<div class="mt-2 p-2 bg-amber-50 border border-amber-100 rounded text-[11px] text-amber-900"><strong>出貨備註：</strong>${escapeHtml(h.remarks)}</div>` : ''}
+            `;
+
+            // 3. 底部摘要
+            const rightSummary = isDel
+                ? `<span class="font-bold text-blue-800">出貨合計：${totalQty} 件/支</span>`
+                : `<span class="font-bold text-green-700 text-sm">總計：¥${parseFloat(h.total || 0).toFixed(2)}</span>`;
+
+            document.getElementById('preview-pop-footer').innerHTML = `
+                <span>共 ${seq - 1} 項產品</span>
+                ${rightSummary}
+            `;
+
+            // 4. 智慧定位：緊貼在該列下方或上方，完全不遮擋該列的勾選框與按鈕
+            pop.classList.remove('hidden');
+            const rect = rowEl.getBoundingClientRect();
+            const popW = pop.offsetWidth;
+            const popH = pop.offsetHeight;
+            const margin = 10;
+
+            let left = rect.left + 40;
+            if (left + popW > window.innerWidth - margin) {
+                left = window.innerWidth - popW - margin;
+            }
+            if (left < margin) left = margin;
+
+            let top = rect.bottom + 6;
+            if (top + popH > window.innerHeight - margin) {
+                const topAbove = rect.top - popH - 6;
+                top = topAbove >= margin ? topAbove : Math.max(margin, window.innerHeight - popH - margin);
+            }
+
+            pop.style.left = `${left}px`;
+            pop.style.top = `${top}px`;
+        }
+
+        // 在客戶訂單中心直接為該客戶開新單
+        function quickCreateDocForSelectedClient(mode) {
+            if (selectedClientIndex === null || !runxinData.clients[selectedClientIndex]) return;
+            const client = runxinData.clients[selectedClientIndex];
+            openConfirm(`確定為「${client.en}」開啟一張新的${mode === 'delivery' ? '出貨單' : '請款單'}？（將清空目前製單區）`, () => {
+                clearLinkedDeliveries();
+                setMode(mode, false);
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('inv-date').value = today;
+                document.getElementById('inv-no').value = generateNextDocNo(mode);
+                document.getElementById('po-ref').value = mode === 'delivery' ? 'Delivery Shipment' : 'Monthly Statement';
+                document.getElementById('delivery-remarks').value = '';
+                loadClientIntoDoc(client);
+
+                document.getElementById('invoice-items-body').innerHTML = '';
+                addPOHeader('', today);
+                addInvoiceRow();
+                calculateTotal();
+                switchTab('invoice');
+                showToast(`已為「${client.en}」建立新${mode === 'delivery' ? '出貨單' : '請款單'}`);
+            });
+        }
+
+        // === 5. 核心工廠流程：出貨單轉製請款單 (單筆 & 多單合併月結) ===
+        function lookupProductPrice(sku, fallbackPrice) {
+            const num = parseFloat(fallbackPrice);
+            if (!isNaN(num) && num > 0) return num;
+            const prod = runxinData.products.find(p => p.sku === sku);
+            return prod ? (parseFloat(prod.price) || 0) : 0;
+        }
+
+        // 情境 A：在製單畫面將「目前這張出貨單」直接一鍵轉成請款單
+        function convertCurrentDeliveryToInvoice() {
+            const currentNo = document.getElementById('inv-no').value.trim();
+            openConfirm('將把目前的出貨單內容直接轉換為「請款單」：\n• 自動保留客戶、PO、SKU、名稱、數量與備註\n• 自動從產品庫補齊單價並計算總價\n• 自動產生新的請款單號\n\n確定轉換？', () => {
+                // 紀錄來源出貨單號（如果這張單已存在於歷史庫中）
+                const existsInHistory = runxinData.history.some(h => h.id === currentNo && h.mode === 'delivery');
+                pendingSourceDeliveryIds = existsInHistory ? [currentNo] : [];
+
+                setMode('invoice', false);
+                document.getElementById('inv-no').value = generateNextDocNo('invoice');
+                document.getElementById('po-ref').value = currentNo ? `From Delivery: ${currentNo}` : 'Monthly Statement';
+
+                // 補齊單價並加上本單小計
+                const rows = document.querySelectorAll('#invoice-items-body tr');
+                let hasSubtotal = false;
+                rows.forEach(row => {
+                    if (row.classList.contains('item-row')) {
+                        const sku = row.querySelector('.sku-input').value.trim();
+                        const priceEl = row.querySelector('.price-input');
+                        priceEl.value = lookupProductPrice(sku, priceEl.value);
+                    } else if (row.classList.contains('po-subtotal-row')) {
+                        hasSubtotal = true;
+                    }
+                });
+                if (!hasSubtotal && rows.length > 0) addSubtotalRow();
+
+                calculateTotal();
+                updateLinkedBanner();
+                showToast('已轉換為請款單！請確認單價與金額後存入歷史', 'info');
+            }, '出貨單轉製請款單');
+        }
+
+        // 情境 B：從歷史庫或客戶庫點選「單張出貨單」轉製請款單
+        function convertHistoryDeliveryToInvoice(historyIndex) {
+            convertMultipleDeliveriesToInvoice([historyIndex]);
+        }
+
+        // 情境 C：在客戶庫勾選「多張出貨單」合併製作月結請款單
+        function mergeCheckedClientDeliveries() {
+            const checked = Array.from(document.querySelectorAll('.client-delivery-checkbox:checked'))
+                .map(cb => parseInt(cb.value, 10))
+                .filter(idx => !isNaN(idx));
+            if (checked.length === 0) {
+                showToast('請先勾選至少一張出貨單！', 'error');
+                return;
+            }
+            convertMultipleDeliveriesToInvoice(checked);
+        }
+
+        // 統一核心轉換引擎：將 1 張或多張歷史出貨單轉製/合併為一張請款單
+        function convertMultipleDeliveriesToInvoice(historyIndices) {
+            const records = historyIndices
+                .map(idx => runxinData.history[idx])
+                .filter(r => r && r.mode === 'delivery');
+
+            if (records.length === 0) return;
+
+            // 依日期由舊到新排序，符合月結請款閱讀順序
+            records.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+            const idsText = records.map(r => r.id).join('、');
+            const alreadyBilled = records.filter(r => r.billedInvoiceId);
+            let warnMsg = `確定將以下 ${records.length} 張出貨單轉製為一張請款單？\n單號：${idsText}`;
+            if (alreadyBilled.length > 0) {
+                warnMsg += `\n\n⚠️ 注意：其中 ${alreadyBilled.map(r => r.id).join('、')} 先前已標記過請款，請繼續確認是否重複請款。`;
+            }
+
+            openConfirm(warnMsg, () => {
+                const first = records[0];
+                pendingSourceDeliveryIds = records.map(r => r.id);
+
+                setMode('invoice', false);
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('inv-date').value = today;
+                document.getElementById('inv-no').value = generateNextDocNo('invoice');
+                document.getElementById('target-name-en').value = first.clientEn || '';
+                document.getElementById('target-name-cn').value = first.clientCn || '';
+                document.getElementById('target-address').value = first.clientAddr || '';
+                document.getElementById('po-ref').value = records.length === 1
+                    ? `From ${first.id}`
+                    : `月結彙總 (${records.length}張出貨單)`;
+
+                autoResize(document.getElementById('target-name-en'));
+                autoResize(document.getElementById('target-address'));
+
+                const tbody = document.getElementById('invoice-items-body');
+                tbody.innerHTML = '';
+
+                records.forEach(rec => {
+                    const recRows = rec.rows || [];
+                    const hasHeader = recRows.some(r => r.type === 'header');
+
+                    // 如果原出貨單沒有 PO 抬頭，自動用出貨單號與日期建立分隔抬頭
+                    if (!hasHeader) {
+                        addPOHeader(`出貨單 ${rec.id}`, rec.date || '');
+                    }
+
+                    let addedAnySubtotal = false;
+                    recRows.forEach(r => {
+                        if (r.type === 'header') {
+                            const poLabel = r.po && r.po.trim() ? r.po.trim() : `出貨單 ${rec.id}`;
+                            addPOHeader(poLabel, r.date || rec.date || '');
+                        } else if (r.type === 'item') {
+                            const finalPrice = lookupProductPrice(r.sku, r.price);
+                            addInvoiceRow(r.sku || '', r.desc || '', r.qty || 1, finalPrice, r.remark || '');
+                        } else if (r.type === 'subtotal') {
+                            addSubtotalRow();
+                            addedAnySubtotal = true;
+                        }
+                    });
+
+                    // 每張出貨單結尾自動加上本單小計，方便客戶核對
+                    if (!addedAnySubtotal) {
+                        addSubtotalRow();
+                    }
+                });
+
+                calculateTotal();
+                updateLinkedBanner();
+                switchTab('invoice');
+                showToast(`已成功將 ${records.length} 張出貨單轉製為請款單！`, 'info');
+            }, records.length > 1 ? '合併月結請款確認' : '出貨單轉製請款單');
+        }
+
+        // === 6. 製單與表格核心邏輯 (7 欄：序號 | SKU | 產品名稱 | 數量 | 單價 | 總價 | 產品備註) ===
+        function updateRowNumbers() {
+            let seq = 1;
+            document.querySelectorAll('#invoice-items-body tr.item-row').forEach(row => {
+                const seqEl = row.querySelector('.row-seq');
+                if (seqEl) seqEl.textContent = seq++;
+            });
+        }
+
+        function handleSkuInput(input) {
+            const sku = input.value;
+            const product = runxinData.products.find(p => p.sku === sku);
+            if (product) {
+                const row = input.closest('tr');
+                const descEl = row.querySelector('.desc-input');
+                descEl.value = product.desc;
+                autoResize(descEl);
+                // 即使目前在出貨模式，也在背景帶入單價，未來轉請款單直接有價格！
+                row.querySelector('.price-input').value = product.price;
+                input.classList.add('bg-green-100');
+                setTimeout(() => input.classList.remove('bg-green-100'), 500);
+                calculateTotal();
+            }
+        }
+
+        function addPOHeader(poVal = '', dateVal = '') {
+            const tbody = document.getElementById('invoice-items-body');
+            const row = document.createElement('tr');
+            row.className = "po-header po-block-type border-b border-indigo-200";
+            row.dataset.type = 'header';
+            const colspan = currentMode === 'delivery' ? 5 : 7;
+            row.innerHTML = `
+                <td class="py-1.5 px-1 text-center no-print">
+                    <button onclick="this.closest('tr').remove(); calculateTotal()" class="text-red-400 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>
+                </td>
+                <td colspan="${colspan}" class="py-1.5 px-2 po-header-cell">
+                    <div class="flex items-center justify-between gap-4">
+                        <div class="flex items-center flex-1 min-w-0">
+                            <span class="mr-2 text-indigo-800 text-xs font-bold uppercase tracking-wider flex-shrink-0">PO No:</span>
+                            <input type="text" class="po-input screen-only bg-transparent font-bold text-indigo-900 w-full focus:outline-none border-b border-dashed border-indigo-300 text-xs" value="${poVal}" placeholder="输入订单号">
+                            <span class="print-only print-inline font-bold text-indigo-900 text-xs po-print-val"></span>
+                        </div>
+                        <div class="flex items-center w-44 border-l border-indigo-200 pl-3 flex-shrink-0">
+                            <span class="mr-2 text-indigo-800 text-xs font-bold uppercase tracking-wider flex-shrink-0">Date:</span>
+                            <input type="date" class="date-input screen-only bg-transparent font-bold text-indigo-900 w-full focus:outline-none text-xs" value="${dateVal}">
+                            <span class="print-only print-inline font-bold text-indigo-900 text-xs date-print-val"></span>
+                        </div>
+                    </div>
+                </td>
+            `;
+            tbody.appendChild(row);
+        }
+
+        function addInvoiceRow(sku = '', desc = '', qty = 1, price = 0, remark = '') {
+            const tbody = document.getElementById('invoice-items-body');
+            const row = document.createElement('tr');
+            row.className = "item-row po-block-type border-b border-gray-200 hover:bg-gray-50";
+            row.dataset.type = 'item';
+            row.innerHTML = `
+                <td class="py-1.5 px-1 text-center no-print">
+                    <button onclick="this.closest('tr').remove(); calculateTotal()" class="text-red-400 hover:text-red-600 pt-0.5"><i class="fa-solid fa-xmark"></i></button>
+                </td>
+                <td class="py-1.5 px-1 text-center font-bold text-gray-500 row-seq">1</td>
+                <td class="py-1.5 px-2">
+                    <input type="text" list="sku-options" value="${sku}" oninput="handleSkuInput(this)" class="invoice-input screen-only sku-input font-bold text-gray-800" placeholder="SKU">
+                    <div class="print-only sku-print-text font-bold text-gray-800"></div>
+                </td>
+                <td class="py-1.5 px-2">
+                    <textarea rows="1" oninput="autoResize(this)" class="invoice-input screen-only desc-input text-gray-700 resize-none overflow-hidden leading-snug" placeholder="產品名稱 / 描述">${desc}</textarea>
+                    <div class="print-only desc-print-text text-gray-700"></div>
+                </td>
+                <td class="py-1.5 px-1">
+                    <input type="number" value="${qty}" min="1" onchange="calculateTotal()" oninput="calculateTotal()" class="invoice-input screen-only qty-input text-center bg-gray-50 font-semibold">
+                    <div class="print-only qty-print-text text-center font-semibold"></div>
+                </td>
+                <td class="py-1.5 px-2 price-column">
+                    <input type="number" value="${price}" min="0" step="0.01" onchange="calculateTotal()" oninput="calculateTotal()" class="invoice-input screen-only price-input text-right">
+                    <div class="print-only price-print-text text-right"></div>
+                </td>
+                <td class="py-1.5 px-2 text-right font-bold text-gray-900 row-total col-total price-column">0.00</td>
+                <td class="py-1.5 px-2 col-remark">
+                    <textarea rows="1" oninput="autoResize(this)" class="invoice-input screen-only remark-input text-gray-600 resize-none overflow-hidden leading-snug" placeholder="備註">${remark}</textarea>
+                    <div class="print-only remark-print-text text-gray-600"></div>
+                </td>
+            `;
+            tbody.appendChild(row);
+            autoResize(row.querySelector('.desc-input'));
+            autoResize(row.querySelector('.remark-input'));
+            calculateTotal();
+        }
+
+        function addSubtotalRow() {
+            const tbody = document.getElementById('invoice-items-body');
+            const row = document.createElement('tr');
+            row.className = "po-subtotal-row po-block-type invoice-only";
+            row.dataset.type = 'subtotal';
+            const colspan = currentMode === 'delivery' ? 3 : 5;
+            row.innerHTML = `
+                <td class="py-1.5 px-1 text-center no-print">
+                    <button onclick="this.closest('tr').remove(); calculateTotal()" class="text-red-400 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>
+                </td>
+                <td colspan="${colspan}" class="py-1.5 px-2 text-right po-subtotal-cell">
+                    <span class="text-xs uppercase tracking-wider mr-1">Total for this PO (本單小計):</span>
+                </td>
+                <td class="py-1.5 px-2 text-right text-gray-900 subtotal-value col-total">0.00</td>
+                <td class="py-1.5 px-2"></td>
+            `;
+            tbody.appendChild(row);
+            calculateTotal();
+        }
+
+        function calculateTotal() {
+            updateRowNumbers();
+            let grandTotal = 0;
+            let currentPOSubtotal = 0;
+            let totalQty = 0;
+
+            document.querySelectorAll('#invoice-items-body tr').forEach(row => {
+                if (row.classList.contains('item-row')) {
+                    const q = parseFloat(row.querySelector('.qty-input').value) || 0;
+                    const p = parseFloat(row.querySelector('.price-input').value) || 0;
+                    const sum = q * p;
+                    row.querySelector('.row-total').textContent = sum.toFixed(2);
+                    grandTotal += sum;
+                    currentPOSubtotal += sum;
+                    totalQty += q;
+                } else if (row.classList.contains('po-subtotal-row')) {
+                    row.querySelector('.subtotal-value').textContent = currentPOSubtotal.toFixed(2);
+                    currentPOSubtotal = 0;
+                }
+            });
+
+            document.getElementById('total-sub').textContent = grandTotal.toFixed(2);
+            document.getElementById('total-grand').textContent = grandTotal.toFixed(2);
+            const qtyEl = document.getElementById('delivery-total-qty');
+            if (qtyEl) qtyEl.textContent = totalQty;
+            scheduleQRUpdate();
+            return grandTotal;
+        }
+
+        function resetInvoice() {
+            openConfirm("確定清空目前製單表格並開啟新單？", () => {
+                clearLinkedDeliveries();
+                document.getElementById('invoice-items-body').innerHTML = '';
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('inv-date').value = today;
+                document.getElementById('inv-no').value = generateNextDocNo(currentMode);
+                document.getElementById('delivery-remarks').value = '';
+                addPOHeader(); addInvoiceRow(); calculateTotal();
+                showToast('表格已清空重置');
+            });
+        }
+
+        // === 7. 歷史紀錄引擎 ===
+        function markSourceDeliveriesAsBilled(invoiceNo) {
+            if (currentMode !== 'invoice' || pendingSourceDeliveryIds.length === 0) return;
+            runxinData.history.forEach(h => {
+                if (h.mode === 'delivery' && pendingSourceDeliveryIds.includes(h.id)) {
+                    h.billedInvoiceId = invoiceNo;
+                }
+            });
+            clearLinkedDeliveries();
+        }
+
+        function saveRecord() {
+            const no = document.getElementById('inv-no').value.trim();
+            if (!no) { showToast("單據編號不能為空！", "error"); return; }
+
+            const rowsData = [];
+            document.querySelectorAll('.po-block-type').forEach(row => {
+                if (row.dataset.type === 'header') {
+                    rowsData.push({ type: 'header', po: row.querySelector('.po-input').value, date: row.querySelector('.date-input').value });
+                } else if (row.dataset.type === 'item') {
+                    rowsData.push({
+                        type: 'item',
+                        sku: row.querySelector('.sku-input').value,
+                        desc: row.querySelector('.desc-input').value,
+                        qty: row.querySelector('.qty-input').value,
+                        price: row.querySelector('.price-input').value,
+                        remark: row.querySelector('.remark-input') ? row.querySelector('.remark-input').value : ''
+                    });
+                } else if (row.dataset.type === 'subtotal') {
+                    rowsData.push({ type: 'subtotal' });
+                }
+            });
+
+            const existingIndex = runxinData.history.findIndex(h => h.id === no);
+            const prevBilledId = existingIndex > -1 ? runxinData.history[existingIndex].billedInvoiceId : null;
+            const prevIsPaid = existingIndex > -1 ? !!runxinData.history[existingIndex].isPaid : false;
+            const prevPaidDate = existingIndex > -1 ? (runxinData.history[existingIndex].paidDate || null) : null;
+
+            const record = {
+                id: no,
+                timestamp: Date.now(),
+                date: document.getElementById('inv-date').value,
+                mode: currentMode,
+                clientEn: document.getElementById('target-name-en').value.trim(),
+                clientCn: document.getElementById('target-name-cn').value.trim(),
+                clientAddr: document.getElementById('target-address').value.trim(),
+                poRef: document.getElementById('po-ref').value.trim(),
+                remarks: document.getElementById('delivery-remarks').value.trim(),
+                total: calculateTotal(),
+                billedInvoiceId: prevBilledId || null,
+                isPaid: currentMode === 'delivery' ? false : prevIsPaid,
+                paidDate: currentMode === 'delivery' ? null : prevPaidDate,
+                sourceDeliveryIds: currentMode === 'invoice' && pendingSourceDeliveryIds.length > 0 ? [...pendingSourceDeliveryIds] : [],
+                rows: rowsData
+            };
+
+            const finalizeSave = (isUpdate) => {
+                if (isUpdate) runxinData.history[existingIndex] = record;
+                else runxinData.history.unshift(record);
+
+                markSourceDeliveriesAsBilled(no);
+                saveSystemData();
+                renderHistory();
+                renderClients();
+                renderDashboard();
+                renderCalendarAndLedger();
+                if (selectedClientIndex !== null) renderSelectedClientOrders();
+                showToast(isUpdate ? `已覆蓋更新歷史單據：${no}` : `已存入歷史庫：${no}`);
+            };
+
+            if (existingIndex > -1) {
+                openConfirm(`單號 ${no} 已存在歷史紀錄中，是否覆蓋更新？`, () => finalizeSave(true));
+            } else {
+                finalizeSave(false);
+            }
+        }
+
+        function renderHistory() {
+            const tbody = document.getElementById('history-table-body');
+            if (!tbody) return;
+            const typeFilter = document.getElementById('history-type-filter')?.value || 'all';
+            const kw = (document.getElementById('history-search-input')?.value || '').trim().toLowerCase();
+            tbody.innerHTML = '';
+
+            let count = 0;
+            runxinData.history.forEach((h, i) => {
+                const isDel = h.mode === 'delivery';
+                if (typeFilter === 'delivery' && !isDel) return;
+                if (typeFilter === 'unbilled' && !(isDel && !h.billedInvoiceId)) return;
+                if (typeFilter === 'invoice' && isDel) return;
+                if (kw) {
+                    const poSum = getRecordPOSummary(h);
+                    const hay = `${h.id} ${h.date} ${h.clientEn || ''} ${h.clientCn || ''} ${poSum}`.toLowerCase();
+                    if (!hay.includes(kw)) return;
+                }
+                count++;
+
+                let typeBadge = '';
+                if (isDel) {
+                    typeBadge = h.billedInvoiceId
+                        ? `<div class="inline-flex items-center gap-1 whitespace-nowrap"><span class="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap">出貨單</span><span class="bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap" title="關聯請款單：${escapeHtml(h.billedInvoiceId)}">已請款</span></div>`
+                        : `<div class="inline-flex items-center gap-1 whitespace-nowrap"><span class="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap">出貨單</span><span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap">待請款</span></div>`;
+                } else {
+                    typeBadge = h.isPaid
+                        ? `<div class="inline-flex items-center gap-1 whitespace-nowrap"><span class="bg-green-100 text-green-800 px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap">請款單</span><span class="bg-emerald-600 text-white px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap">已到帳</span></div>`
+                        : `<div class="inline-flex items-center gap-1 whitespace-nowrap"><span class="bg-green-100 text-green-800 px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap">請款單</span><span class="bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded text-[11px] font-bold whitespace-nowrap">待收款</span></div>`;
+                }
+
+                // 金額欄位：僅請款單顯示金額，出貨單留空
+                const amountDisplay = isDel
+                    ? ''
+                    : `<span class="font-bold text-gray-900 whitespace-nowrap">¥${parseFloat(h.total || 0).toFixed(2)}</span>`;
+
+                const paidToggleHtml = isDel
+                    ? `<span class="text-gray-300">-</span>`
+                    : `<label class="inline-flex items-center gap-1 cursor-pointer select-none text-xs whitespace-nowrap" onclick="event.stopPropagation()">
+                            <input type="checkbox" ${h.isPaid ? 'checked' : ''} onchange="toggleInvoicePaid(${i}, this.checked)" class="w-4 h-4 accent-emerald-600 cursor-pointer">
+                            <span class="${h.isPaid ? 'text-emerald-700 font-bold' : 'text-gray-400'}">${h.isPaid ? '已到帳' : '未到帳'}</span>
+                       </label>`;
+
+                tbody.innerHTML += `
+                    <tr class="bg-white border-b hover:bg-indigo-50/40 transition"
+                        onmouseenter="showOrderPreview(event, ${i}, this)"
+                        onmouseleave="scheduleHideOrderPreview()">
+                        <td class="px-2.5 py-2.5 font-bold whitespace-nowrap">
+                            <span class="border-b border-dashed border-indigo-400 pb-0.5 cursor-help inline-flex items-center gap-1 whitespace-nowrap">
+                                <i class="fa-regular fa-eye text-[10px] text-indigo-400"></i>${escapeHtml(h.id)}
+                            </span>
+                        </td>
+                        <td class="px-2.5 py-2.5 text-gray-500 whitespace-nowrap">${escapeHtml(h.date || '-')}</td>
+                        <td class="px-2.5 py-2.5 whitespace-nowrap">${typeBadge}</td>
+                        <td class="px-2.5 py-2.5 truncate max-w-[110px]" title="${escapeHtml(h.clientEn || h.clientCn || '')}">${escapeHtml(h.clientEn || h.clientCn || '-')}</td>
+                        <td class="px-2.5 py-2.5 text-right whitespace-nowrap">${amountDisplay}</td>
+                        <td class="px-2.5 py-2.5 text-center whitespace-nowrap">${paidToggleHtml}</td>
+                        <td class="px-2.5 py-2.5 text-center whitespace-nowrap">
+                            <button onclick="loadRecord(${i})" class="text-indigo-600 hover:text-indigo-900 mr-2 font-bold text-xs"><i class="fa-solid fa-folder-open"></i> 載入</button>
+                            ${isDel ? `<button onclick="convertHistoryDeliveryToInvoice(${i})" class="bg-amber-100 text-amber-800 hover:bg-amber-200 px-2 py-0.5 rounded font-bold text-xs mr-2" title="直接轉製請款單"><i class="fa-solid fa-file-invoice-dollar mr-0.5"></i>轉請款</button>` : ''}
+                            <button onclick="deleteRecord(${i})" class="text-red-400 hover:text-red-700"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+            });
+
+            if (count === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">查無符合條件的歷史單據</td></tr>`;
+            }
+        }
+
+        function loadRecord(index) {
+            const h = runxinData.history[index];
+            openConfirm(`確認載入單據 ${h.id}？這將會覆蓋目前製單畫面中未保存的資料。`, () => {
+                clearLinkedDeliveries();
+                setMode(h.mode || 'invoice', false);
+                document.getElementById('inv-no').value = h.id || '';
+                document.getElementById('inv-date').value = h.date || '';
+                document.getElementById('target-name-en').value = h.clientEn || '';
+                document.getElementById('target-name-cn').value = h.clientCn || '';
+                document.getElementById('target-address').value = h.clientAddr || '';
+                document.getElementById('po-ref').value = h.poRef || '';
+                document.getElementById('delivery-remarks').value = h.remarks || '';
+
+                autoResize(document.getElementById('target-name-en'));
+                autoResize(document.getElementById('target-address'));
+                autoResize(document.getElementById('delivery-remarks'));
+
+                const tbody = document.getElementById('invoice-items-body');
+                tbody.innerHTML = '';
+                (h.rows || []).forEach(r => {
+                    if (r.type === 'header') addPOHeader(r.po, r.date);
+                    else if (r.type === 'item') addInvoiceRow(r.sku, r.desc, r.qty, r.price, r.remark || '');
+                    else if (r.type === 'subtotal') addSubtotalRow();
+                });
+
+                calculateTotal();
+                switchTab('invoice');
+                showToast(`已載入單據：${h.id}`);
+            });
+        }
+
+        function deleteRecord(i) {
+            openConfirm('警告：確定要永久刪除此歷史紀錄嗎？', () => {
+                runxinData.history.splice(i, 1);
+                saveSystemData(); renderHistory(); renderClients(); renderDashboard(); renderCalendarAndLedger();
+                if (selectedClientIndex !== null) renderSelectedClientOrders();
+                showToast('歷史紀錄已刪除');
+            });
+        }
+
+        // === 7.5 請款單到帳核銷連動引擎 ===
+        function toggleInvoicePaid(historyIndex, isChecked) {
+            const rec = runxinData.history[historyIndex];
+            if (!rec || rec.mode === 'delivery') return;
+            rec.isPaid = !!isChecked;
+            if (isChecked) {
+                rec.paidDate = new Date().toISOString().split('T')[0];
+                showToast(`單號 ${rec.id} 已核銷到帳（¥${parseFloat(rec.total || 0).toFixed(2)}），自動計入本月收入！`, 'info');
+            } else {
+                rec.paidDate = null;
+                showToast(`已取消 ${rec.id} 的到帳標記，已從收支報表移除`);
+            }
+            saveSystemData();
+            renderDashboard();
+            renderCalendarAndLedger();
+            renderHistory();
+            if (selectedClientIndex !== null) renderSelectedClientOrders();
+        }
+
+        // === 7.6 首頁總控台：月底對帳提醒、待收款與工廠記事本 ===
+        function getAllCashflowEvents() {
+            const events = [];
+            // 1. 來自「已到帳請款單」的自動連動收入 (單一資料來源，永不重複或錯帳)
+            runxinData.history.forEach((h, idx) => {
+                if (h.mode !== 'delivery' && h.isPaid) {
+                    const clientLabel = (h.clientEn || h.clientCn || '客戶').trim();
+                    events.push({
+                        source: 'invoice',
+                        historyIndex: idx,
+                        id: h.id,
+                        date: h.paidDate || h.date || '',
+                        type: 'income',
+                        category: '請款到帳',
+                        shortLabel: clientLabel,
+                        amount: parseFloat(h.total) || 0,
+                        note: `${clientLabel} (${h.id})`
+                    });
+                }
+            });
+            // 2. 來自「手動記帳」的支出與其他收入
+            (runxinData.ledger || []).forEach(entry => {
+                const cat = entry.category || (entry.type === 'income' ? '其他收入' : '一般支出');
+                const shortLabel = (entry.note && entry.note.trim()) ? entry.note.trim() : cat;
+                events.push({
+                    source: 'manual',
+                    id: entry.id,
+                    date: entry.date || '',
+                    type: entry.type,
+                    category: cat,
+                    shortLabel: shortLabel,
+                    amount: parseFloat(entry.amount) || 0,
+                    note: entry.note || ''
+                });
+            });
+            return events;
+        }
+
+        function renderDashboard() {
+            const now = new Date();
+            const curYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const curDay = now.getDate();
+
+            // 1. 彙整未請款出貨單與未到帳請款單
+            const unbilledEntries = [];
+            const unpaidEntries = [];
+            runxinData.history.forEach((h, idx) => {
+                if (h.mode === 'delivery' && !h.billedInvoiceId) unbilledEntries.push({ h, idx });
+                if (h.mode !== 'delivery' && !h.isPaid) unpaidEntries.push({ h, idx });
+            });
+
+            const overdueUnbilled = unbilledEntries.filter(({ h }) => (h.date || '').slice(0, 7) < curYM);
+            const unpaidSum = unpaidEntries.reduce((sum, { h }) => sum + (parseFloat(h.total) || 0), 0);
+
+            // 2. 本月收支快報
+            const allEvents = getAllCashflowEvents();
+            const monthEvents = allEvents.filter(e => e.date && e.date.startsWith(curYM));
+            const monthInc = monthEvents.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+            const monthExp = monthEvents.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
+            const monthNet = monthInc - monthExp;
+
+            document.getElementById('dash-kpi-unbilled').textContent = `${unbilledEntries.length} 筆`;
+            document.getElementById('dash-kpi-unbilled-sub').textContent = overdueUnbilled.length > 0
+                ? `其中 ${overdueUnbilled.length} 筆為跨月逾期未請款`
+                : (unbilledEntries.length > 0 ? '皆為本月待請款出貨單' : '太棒了！出貨單已全數請款');
+
+            document.getElementById('dash-kpi-unpaid').textContent = `¥${unpaidSum.toFixed(2)}`;
+            document.getElementById('dash-kpi-unpaid-sub').textContent = `${unpaidEntries.length} 張請款單待確認到帳`;
+
+            document.getElementById('dash-kpi-month-inc-label').textContent = `${now.getMonth() + 1}月已收款(收入)`;
+            document.getElementById('dash-kpi-month-income').textContent = `¥${monthInc.toFixed(2)}`;
+            document.getElementById('dash-kpi-month-exp-label').textContent = `${now.getMonth() + 1}月支出 / 淨現金流`;
+            document.getElementById('dash-kpi-month-expense').textContent = `¥${monthExp.toFixed(2)}`;
+            const netEl = document.getElementById('dash-kpi-month-net');
+            netEl.textContent = `淨結餘：${monthNet >= 0 ? '+' : ''}¥${monthNet.toFixed(2)}`;
+            netEl.className = `text-[11px] font-bold mt-1 ${monthNet >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+
+            // 3. 月底結帳 & 逾期未請款橫幅
+            const alertBox = document.getElementById('dash-month-end-alert');
+            if (overdueUnbilled.length > 0) {
+                alertBox.className = "rounded-xl p-4 border-l-4 shadow-md flex flex-wrap justify-between items-center gap-3 bg-rose-50 border-rose-500 text-rose-900";
+                alertBox.innerHTML = `
+                    <div class="text-xs sm:text-sm">
+                        <span class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-1.5 text-rose-600"></i>跨月未請款警示：</span>
+                        目前有 <strong>${overdueUnbilled.length} 筆</strong> 上月（或更早）的出貨單尚未轉製請款單，建議立即處理對帳！
+                    </div>
+                    <button onclick="switchTab('clients')" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow">前往客戶庫結算</button>
+                `;
+            } else if (curDay >= 25 && unbilledEntries.length > 0) {
+                alertBox.className = "rounded-xl p-4 border-l-4 shadow-md flex flex-wrap justify-between items-center gap-3 bg-amber-50 border-amber-500 text-amber-900";
+                alertBox.innerHTML = `
+                    <div class="text-xs sm:text-sm">
+                        <span class="font-bold"><i class="fa-solid fa-calendar-exclamation mr-1.5 text-amber-600"></i>月底結帳提醒：</span>
+                        已進入月底對帳期，本月尚有 <strong>${unbilledEntries.length} 筆</strong> 出貨單尚未請款，建議於月底前合併請款。
+                    </div>
+                    <button onclick="switchTab('clients')" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow">立即整理請款</button>
+                `;
+            } else {
+                alertBox.className = "hidden";
+            }
+
+            // 4. 渲染未請款出貨單清單
+            const unbilledContainer = document.getElementById('dash-unbilled-list');
+            unbilledContainer.innerHTML = '';
+            if (unbilledEntries.length === 0) {
+                unbilledContainer.innerHTML = `<div class="p-6 text-center text-xs text-gray-400"><i class="fa-regular fa-circle-check text-emerald-500 text-lg block mb-1"></i>目前所有出貨單皆已完成請款</div>`;
+            } else {
+                unbilledEntries.forEach(({ h, idx }) => {
+                    const isOverdue = (h.date || '').slice(0, 7) < curYM;
+                    const qty = getRecordTotalQty(h);
+                    unbilledContainer.innerHTML += `
+                        <div class="px-4 py-2.5 flex justify-between items-center gap-2 hover:bg-amber-50/40 transition"
+                             onmouseenter="showOrderPreview(event, ${idx}, this)"
+                             onmouseleave="scheduleHideOrderPreview()">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="font-bold text-xs text-gray-900 cursor-help border-b border-dashed border-indigo-400">${escapeHtml(h.id)}</span>
+                                    ${isOverdue ? '<span class="bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded text-[10px] font-bold">跨月未請</span>' : '<span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold">本月待請</span>'}
+                                    <span class="text-[11px] text-gray-400">${escapeHtml(h.date || '')}</span>
+                                </div>
+                                <div class="text-xs text-gray-600 truncate mt-0.5">${escapeHtml(h.clientEn || h.clientCn || '未填寫客戶')} · 共 ${qty} 件</div>
+                            </div>
+                            <button onclick="convertHistoryDeliveryToInvoice(${idx})" class="flex-shrink-0 bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded text-xs font-bold shadow-sm transition">
+                                <i class="fa-solid fa-file-invoice-dollar mr-1"></i>轉請款
+                            </button>
+                        </div>`;
+                });
+            }
+
+            // 5. 渲染待收款請款單清單
+            const unpaidContainer = document.getElementById('dash-unpaid-list');
+            unpaidContainer.innerHTML = '';
+            if (unpaidEntries.length === 0) {
+                unpaidContainer.innerHTML = `<div class="p-6 text-center text-xs text-gray-400"><i class="fa-regular fa-face-smile-beam text-indigo-400 text-lg block mb-1"></i>目前無待收款請款單</div>`;
+            } else {
+                unpaidEntries.forEach(({ h, idx }) => {
+                    unpaidContainer.innerHTML += `
+                        <div class="px-4 py-2.5 flex justify-between items-center gap-2 hover:bg-indigo-50/40 transition"
+                             onmouseenter="showOrderPreview(event, ${idx}, this)"
+                             onmouseleave="scheduleHideOrderPreview()">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-bold text-xs text-gray-900 cursor-help border-b border-dashed border-indigo-400">${escapeHtml(h.id)}</span>
+                                    <span class="text-[11px] text-gray-400">${escapeHtml(h.date || '')}</span>
+                                </div>
+                                <div class="text-xs text-gray-600 truncate mt-0.5">${escapeHtml(h.clientEn || h.clientCn || '未填寫客戶')}</div>
+                            </div>
+                            <div class="flex items-center gap-3 flex-shrink-0">
+                                <span class="font-bold text-sm text-indigo-700">¥${parseFloat(h.total || 0).toFixed(2)}</span>
+                                <label class="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 px-2 py-1 rounded text-xs font-bold cursor-pointer select-none">
+                                    <input type="checkbox" onchange="toggleInvoicePaid(${idx}, this.checked)" class="w-3.5 h-3.5 accent-emerald-600 cursor-pointer">
+                                    <span>到帳</span>
+                                </label>
+                            </div>
+                        </div>`;
+                });
+            }
+
+            renderMemos();
+        }
+
+        // === 工廠記事本 (備忘錄) 邏輯 ===
+        function addMemo() {
+            const textEl = document.getElementById('new-memo-text');
+            const dateEl = document.getElementById('new-memo-date');
+            const prioEl = document.getElementById('new-memo-priority');
+            const text = textEl.value.trim();
+            if (!text) { showToast('請輸入備忘內容！', 'error'); return; }
+
+            runxinData.memos.unshift({
+                id: 'M-' + Date.now(),
+                text,
+                date: dateEl.value || new Date().toISOString().split('T')[0],
+                priority: prioEl.value || 'normal',
+                done: false
+            });
+            textEl.value = '';
+            saveSystemData();
+            renderMemos();
+            renderCalendarAndLedger();
+            showToast('已加入工廠備忘錄');
+        }
+
+        function toggleMemoDone(id) {
+            const m = runxinData.memos.find(x => x.id === id);
+            if (!m) return;
+            m.done = !m.done;
+            saveSystemData();
+            renderMemos();
+            renderCalendarAndLedger();
+        }
+
+        function deleteMemo(id) {
+            runxinData.memos = runxinData.memos.filter(x => x.id !== id);
+            saveSystemData();
+            renderMemos();
+            renderCalendarAndLedger();
+            showToast('備忘已刪除');
+        }
+
+        function renderMemos() {
+            const container = document.getElementById('dash-memo-list');
+            const badge = document.getElementById('memo-pending-badge');
+            if (!container) return;
+
+            const pendingCount = runxinData.memos.filter(m => !m.done).length;
+            if (badge) badge.textContent = `${pendingCount} 待辦`;
+
+            container.innerHTML = '';
+            if (runxinData.memos.length === 0) {
+                container.innerHTML = `<div class="py-10 text-center text-xs text-gray-400">尚無備忘紀錄，可在上方快速記下提醒事項</div>`;
+                return;
+            }
+
+            // 未完成置頂，重要事項優先
+            const sorted = [...runxinData.memos].sort((a, b) => {
+                if (a.done !== b.done) return a.done ? 1 : -1;
+                if (a.priority !== b.priority) return a.priority === 'high' ? -1 : 1;
+                return (a.date || '').localeCompare(b.date || '');
+            });
+
+            sorted.forEach(m => {
+                const isHigh = m.priority === 'high' && !m.done;
+                container.innerHTML += `
+                    <div class="p-2.5 rounded-lg border flex items-start justify-between gap-2 transition ${m.done ? 'bg-gray-50 border-gray-100 opacity-60' : (isHigh ? 'bg-rose-50/70 border-rose-200' : 'bg-white border-gray-200 hover:border-indigo-300')}">
+                        <div class="flex items-start gap-2 min-w-0">
+                            <input type="checkbox" ${m.done ? 'checked' : ''} onchange="toggleMemoDone('${m.id}')" class="mt-0.5 w-4 h-4 accent-indigo-600 cursor-pointer flex-shrink-0">
+                            <div class="min-w-0">
+                                <p class="text-xs break-words whitespace-pre-wrap ${m.done ? 'line-through text-gray-400' : 'text-gray-800 font-medium'}">${escapeHtml(m.text)}</p>
+                                <div class="flex items-center gap-2 mt-1 text-[10px]">
+                                    <span class="text-gray-400"><i class="fa-regular fa-calendar mr-0.5"></i>${escapeHtml(m.date || '-')}</span>
+                                    ${isHigh ? '<span class="bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-bold">重要</span>' : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="deleteMemo('${m.id}')" class="text-gray-300 hover:text-rose-500 text-xs flex-shrink-0" title="刪除"><i class="fa-solid fa-xmark"></i></button>
+                    </div>`;
+            });
+        }
+
+        // === 7.7 收支行事曆 & 每月記帳引擎 ===
+        const ledgerCategories = {
+            expense: ['原料採購', '包材紙箱', '物流運費', '員工薪資', '房租水電', '設備維修', '其他支出'],
+            income: ['現金零售', '樣品費', '退稅/補助', '其他收入']
+        };
+
+        function updateLedgerCategoryOptions() {
+            const type = document.getElementById('ledger-type')?.value || 'expense';
+            const sel = document.getElementById('ledger-category');
+            if (!sel) return;
+            sel.innerHTML = (ledgerCategories[type] || []).map(c => `<option value="${c}">${c}</option>`).join('');
+        }
+
+        function changeCalendarMonth(delta) {
+            calMonth += delta;
+            if (calMonth < 0) { calMonth = 11; calYear--; }
+            else if (calMonth > 11) { calMonth = 0; calYear++; }
+            selectedCalDate = null;
+            renderCalendarAndLedger();
+        }
+
+        function goCalendarToday() {
+            const now = new Date();
+            calYear = now.getFullYear();
+            calMonth = now.getMonth();
+            selectedCalDate = null;
+            renderCalendarAndLedger();
+        }
+
+        function selectCalendarDate(dateStr) {
+            selectedCalDate = (selectedCalDate === dateStr) ? null : dateStr;
+            if (selectedCalDate) {
+                const dateInput = document.getElementById('ledger-date');
+                if (dateInput) dateInput.value = selectedCalDate;
+            }
+            renderCalendarAndLedger();
+        }
+
+        function clearSelectedCalendarDate() {
+            selectedCalDate = null;
+            renderCalendarAndLedger();
+        }
+
+        function addLedgerEntry() {
+            const type = document.getElementById('ledger-type').value;
+            const date = document.getElementById('ledger-date').value;
+            const category = document.getElementById('ledger-category').value;
+            const amount = parseFloat(document.getElementById('ledger-amount').value);
+            const note = document.getElementById('ledger-note').value.trim();
+
+            if (!date || isNaN(amount) || amount <= 0) {
+                showToast('請填寫正確的日期與大於 0 的金額！', 'error');
+                return;
+            }
+
+            runxinData.ledger.unshift({
+                id: 'L-' + Date.now(),
+                type,
+                date,
+                category,
+                amount,
+                note
+            });
+
+            document.getElementById('ledger-amount').value = '';
+            document.getElementById('ledger-note').value = '';
+
+            // 自動切換月曆至該筆日期所屬月份
+            const parts = date.split('-');
+            if (parts.length === 3) {
+                calYear = parseInt(parts[0], 10);
+                calMonth = parseInt(parts[1], 10) - 1;
+            }
+
+            saveSystemData();
+            renderCalendarAndLedger();
+            renderDashboard();
+            showToast(`已記帳：${category} ¥${amount.toFixed(2)}`);
+        }
+
+        function deleteLedgerEntry(id) {
+            openConfirm('確定刪除此筆手動記帳紀錄？', () => {
+                runxinData.ledger = runxinData.ledger.filter(x => x.id !== id);
+                saveSystemData();
+                renderCalendarAndLedger();
+                renderDashboard();
+                showToast('記帳紀錄已刪除');
+            });
+        }
+
+        function renderCalendarAndLedger() {
+            const grid = document.getElementById('calendar-grid');
+            if (!grid) return;
+
+            const ymStr = `${calYear}-${String(calMonth + 1).padStart(2, '0')}`;
+            const titleEl = document.getElementById('cal-month-title');
+            if (titleEl) titleEl.textContent = `${calYear}年 ${calMonth + 1}月`;
+
+            const allEvents = getAllCashflowEvents();
+            const monthEvents = allEvents.filter(e => e.date && e.date.startsWith(ymStr));
+
+            // 計算當月收支總計
+            const sumInc = monthEvents.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+            const sumExp = monthEvents.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
+            const sumNet = sumInc - sumExp;
+
+            const incEl = document.getElementById('cal-sum-income');
+            const expEl = document.getElementById('cal-sum-expense');
+            const netEl = document.getElementById('cal-sum-net');
+            if (incEl) incEl.textContent = `¥${sumInc.toFixed(2)}`;
+            if (expEl) expEl.textContent = `¥${sumExp.toFixed(2)}`;
+            if (netEl) {
+                netEl.textContent = `${sumNet >= 0 ? '+' : ''}¥${sumNet.toFixed(2)}`;
+                netEl.className = `text-2xl font-bold mt-1 ${sumNet >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+            }
+
+            // 按日期分組收支明細與備忘
+            const dayMap = {};
+            monthEvents.forEach(e => {
+                if (!dayMap[e.date]) dayMap[e.date] = { items: [], memos: 0 };
+                dayMap[e.date].items.push(e);
+            });
+            (runxinData.memos || []).forEach(m => {
+                if (!m.done && m.date && m.date.startsWith(ymStr)) {
+                    if (!dayMap[m.date]) dayMap[m.date] = { items: [], memos: 0 };
+                    dayMap[m.date].memos++;
+                }
+            });
+
+            // 繪製月曆格子
+            const firstDow = new Date(calYear, calMonth, 1).getDay();
+            const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            grid.innerHTML = '';
+            for (let i = 0; i < firstDow; i++) {
+                grid.innerHTML += `<div class="cal-cell bg-gray-50/70"></div>`;
+            }
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dateStr = `${ymStr}-${String(d).padStart(2, '0')}`;
+                const info = dayMap[dateStr];
+                const isToday = dateStr === todayStr;
+                const isSelected = dateStr === selectedCalDate;
+
+                // 組合當日收支標籤 (金額 + 客戶名/支出項目，單行不折行、不溢出)
+                let itemsHtml = '';
+                if (info && info.items.length > 0) {
+                    const maxShow = 3;
+                    const visibleItems = info.items.slice(0, maxShow);
+                    visibleItems.forEach(item => {
+                        const isInc = item.type === 'income';
+                        const sign = isInc ? '+' : '-';
+                        const amtText = `${sign}${item.amount % 1 === 0 ? item.amount.toFixed(0) : item.amount.toFixed(1)}`;
+                        const labelText = item.shortLabel || item.category || '';
+                        const rowCls = isInc
+                            ? 'text-emerald-700 bg-emerald-50 border border-emerald-100'
+                            : 'text-rose-700 bg-rose-50 border border-rose-100';
+                        itemsHtml += `
+                            <div class="flex items-center gap-1 text-[10px] leading-tight px-1 py-0.5 rounded overflow-hidden whitespace-nowrap ${rowCls}" title="${escapeHtml(amtText + ' ' + labelText)}">
+                                <span class="font-bold flex-shrink-0">${escapeHtml(amtText)}</span>
+                                <span class="truncate opacity-85 min-w-0">${escapeHtml(labelText)}</span>
+                            </div>`;
+                    });
+                    if (info.items.length > maxShow) {
+                        itemsHtml += `<div class="text-[9px] text-gray-400 text-right pr-0.5 leading-none">+${info.items.length - maxShow} 筆...</div>`;
+                    }
+                }
+
+                grid.innerHTML += `
+                    <div onclick="selectCalendarDate('${dateStr}')" class="cal-cell p-1.5 cursor-pointer flex flex-col justify-between ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-bold ${isToday ? 'bg-amber-500 text-white px-1.5 rounded-full' : 'text-gray-700'}">${d}</span>
+                            ${info && info.memos > 0 ? `<span class="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" title="${info.memos} 則待辦備忘"></span>` : ''}
+                        </div>
+                        <div class="space-y-0.5 mt-1 min-w-0">
+                            ${itemsHtml}
+                        </div>
+                    </div>`;
+            }
+
+            // 補齊尾格維持網格美觀
+            const totalCells = firstDow + daysInMonth;
+            const rem = totalCells % 7 === 0 ? 0 : 7 - (totalCells % 7);
+            for (let i = 0; i < rem; i++) {
+                grid.innerHTML += `<div class="cal-cell bg-gray-50/70"></div>`;
+            }
+
+            // 渲染右側收支明細流水表
+            const listTitle = document.getElementById('ledger-list-title');
+            const clearBtn = document.getElementById('btn-clear-cal-date');
+            let listEvents = selectedCalDate
+                ? monthEvents.filter(e => e.date === selectedCalDate)
+                : monthEvents;
+
+            if (selectedCalDate) {
+                listTitle.textContent = `${selectedCalDate} 收支明細`;
+                clearBtn.classList.remove('hidden');
+            } else {
+                listTitle.textContent = `${calYear}年 ${calMonth + 1}月 所有收支流水`;
+                clearBtn.classList.add('hidden');
+            }
+
+            listEvents.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            const tbody = document.getElementById('ledger-tbody');
+            tbody.innerHTML = '';
+            if (listEvents.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">此期間尚無收支紀錄</td></tr>`;
+                return;
+            }
+
+            listEvents.forEach(e => {
+                const isInc = e.type === 'income';
+                const badge = e.source === 'invoice'
+                    ? `<span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold"><i class="fa-solid fa-link mr-0.5"></i>請款到帳</span>`
+                    : `<span class="${isInc ? 'bg-teal-100 text-teal-800' : 'bg-rose-100 text-rose-800'} px-1.5 py-0.5 rounded font-bold">${escapeHtml(e.category)}</span>`;
+
+                const actionHtml = e.source === 'invoice'
+                    ? `<button onclick="loadRecord(${e.historyIndex})" class="text-indigo-500 hover:text-indigo-800" title="查看原請款單"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>`
+                    : `<button onclick="deleteLedgerEntry('${e.id}')" class="text-gray-300 hover:text-rose-600" title="刪除此筆"><i class="fa-solid fa-trash"></i></button>`;
+
+                tbody.innerHTML += `
+                    <tr class="border-b border-gray-100 hover:bg-gray-50">
+                        <td class="px-3 py-2 text-gray-500 whitespace-nowrap">${escapeHtml(e.date)}</td>
+                        <td class="px-3 py-2 whitespace-nowrap">${badge}</td>
+                        <td class="px-3 py-2 text-gray-700">${escapeHtml(e.note || '-')}</td>
+                        <td class="px-3 py-2 text-right font-bold whitespace-nowrap ${isInc ? 'text-emerald-700' : 'text-rose-600'}">${isInc ? '+' : '-'}¥${e.amount.toFixed(2)}</td>
+                        <td class="px-3 py-2 text-center">${actionHtml}</td>
+                    </tr>`;
+            });
+        }
+
+        // === 8. 系統全局備份與還原 ===
+        function exportFullSystem() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(runxinData, null, 2));
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().split('T')[0];
+            a.setAttribute("href", dataStr);
+            a.setAttribute("download", `Runxin_ERP_Backup_${dateStr}.json`);
+            document.body.appendChild(a); a.click(); a.remove();
+            showToast('全系統備份已下載');
+        }
+
+        function importFullSystem(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const loadedData = JSON.parse(e.target.result);
+                    if (loadedData.products && Array.isArray(loadedData.products)) {
+                        openConfirm("警告：導入全系統備份將覆蓋您目前的『所有產品、客戶、歷史紀錄、備忘錄與收支帳本』！\n\n確定執行？", () => {
+                            runxinData = {
+                                products: loadedData.products || [],
+                                clients: loadedData.clients || [],
+                                history: loadedData.history || [],
+                                memos: loadedData.memos || [],
+                                ledger: loadedData.ledger || []
+                            };
+                            saveSystemData();
+                            closeClientOrdersPanel();
+                            renderProducts(); renderClients(); renderHistory();
+                            renderDashboard(); renderCalendarAndLedger();
+                            updateSkuDatalist(); updateClientDropdown();
+                            showToast(`還原成功！產品 ${runxinData.products.length} 筆、客戶 ${runxinData.clients.length} 筆、歷史 ${runxinData.history.length} 筆`);
+                        });
+                    } else { showToast("文件格式錯誤，這不是有效的 Runxin ERP 備份檔。", "error"); }
+                } catch (error) { showToast("讀取失敗，文件可能已損壞。", "error"); }
+            };
+            reader.readAsText(file);
+            input.value = '';
+        }
+
+        // === 9. 鏡像文字同步、PDF 列印與導出 JPG ===
+        function syncPrintMirrors() {
+            document.querySelectorAll('[data-mirror]').forEach(mirror => {
+                const src = document.getElementById(mirror.dataset.mirror);
+                if (src) mirror.textContent = src.value;
+            });
+
+            document.querySelectorAll('#invoice-items-body tr').forEach(row => {
+                if (row.dataset.type === 'header') {
+                    const poVal = row.querySelector('.po-input')?.value || '';
+                    const dateVal = row.querySelector('.date-input')?.value || '';
+                    const poPrint = row.querySelector('.po-print-val');
+                    const datePrint = row.querySelector('.date-print-val');
+                    if (poPrint) poPrint.textContent = poVal;
+                    if (datePrint) datePrint.textContent = dateVal;
+                } else if (row.dataset.type === 'item') {
+                    const sku = row.querySelector('.sku-input')?.value || '';
+                    const desc = row.querySelector('.desc-input')?.value || '';
+                    const qty = row.querySelector('.qty-input')?.value || '0';
+                    const priceNum = parseFloat(row.querySelector('.price-input')?.value);
+                    const price = isNaN(priceNum) ? '0.00' : priceNum.toFixed(2);
+                    const remark = row.querySelector('.remark-input')?.value || '';
+
+                    row.querySelector('.sku-print-text').textContent = sku;
+                    row.querySelector('.desc-print-text').textContent = desc;
+                    row.querySelector('.qty-print-text').textContent = qty;
+                    row.querySelector('.price-print-text').textContent = price;
+                    row.querySelector('.remark-print-text').textContent = remark;
+                }
+            });
+        }
+
+        let originalDocTitle = document.title;
+        function applyCleanPrintTitle() {
+            originalDocTitle = document.title;
+            const docNo = document.getElementById('inv-no').value.trim() || 'document';
+            const modeName = currentMode === 'delivery' ? '送货单' : '请款单';
+            document.title = `${docNo}_${modeName}`;
+        }
+        function restoreDocTitle() {
+            document.title = originalDocTitle;
+        }
+
+        function printPDF() {
+            calculateTotal();
+            syncPrintMirrors();
+            applyCleanPrintTitle();
+            window.print();
+        }
+
+        window.addEventListener('beforeprint', () => {
+            calculateTotal();
+            syncPrintMirrors();
+            applyCleanPrintTitle();
+        });
+        window.addEventListener('afterprint', restoreDocTitle);
+
+        function exportJPG() {
+            calculateTotal();
+            syncPrintMirrors();
+            const element = document.getElementById('invoice-preview');
+            document.body.classList.add('is-exporting');
+
+            html2canvas(element, {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: '#ffffff',
+                windowHeight: element.scrollHeight + 100
+            }).then(canvas => {
+                const link = document.createElement('a');
+                const docNo = document.getElementById('inv-no').value || 'document';
+                const modeName = currentMode === 'delivery' ? '送货单' : '请款单';
+                link.download = `${docNo}_${modeName}.jpg`;
+                link.href = canvas.toDataURL('image/jpeg', 0.92);
+                link.click();
+                showToast('JPG 圖片已匯出完成');
+            }).catch(err => {
+                console.error(err);
+                showToast('匯出 JPG 失敗，請改用 PDF 列印', 'error');
+            }).finally(() => {
+                document.body.classList.remove('is-exporting');
+            });
+        }
+
+        window.onload = initSystem;
+    </script>
+</body>
+</html>
