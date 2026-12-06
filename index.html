@@ -247,9 +247,51 @@
             .invoice-table tr { break-inside: avoid !important; page-break-inside: avoid !important; }
             .footer-protection { break-inside: avoid !important; page-break-inside: avoid !important; }
         }
+
+        /* 全黑密鑰登入鎖 */
+        #auth-lock-screen {
+            position: fixed;
+            inset: 0;
+            background-color: #000000;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        #auth-lock-screen.unlocked {
+            display: none !important;
+        }
+        body.auth-locked > *:not(#auth-lock-screen) {
+            display: none !important;
+        }
+        body.viewer-mode #auth-lock-screen {
+            display: none !important;
+        }
     </style>
 </head>
 <body class="mode-invoice">
+
+    <!-- 全黑密鑰登入畫面 -->
+    <div id="auth-lock-screen">
+        <div class="w-full max-w-xs bg-zinc-950 border border-zinc-800 rounded-xl p-6 shadow-2xl">
+            <div class="text-center mb-5">
+                <i class="fa-solid fa-lock text-zinc-400 text-2xl mb-2"></i>
+                <h2 class="text-white font-bold tracking-widest text-sm">SYSTEM ACCESS</h2>
+            </div>
+            <input type="password" id="auth-key-input" placeholder="貼上通行密鑰"
+                   onkeydown="if(event.key==='Enter') verifyAccessKey()"
+                   class="w-full px-3 py-2.5 bg-black border border-zinc-700 rounded-lg text-white text-sm text-center tracking-wider outline-none focus:border-blue-500 mb-3">
+            <label class="flex items-center justify-center gap-2 text-xs text-zinc-400 mb-4 cursor-pointer select-none">
+                <input type="checkbox" id="auth-remember" checked class="accent-blue-600 cursor-pointer">
+                <span>記住此裝置（常用電腦打勾）</span>
+            </label>
+            <button onclick="verifyAccessKey()" class="w-full bg-white hover:bg-zinc-200 text-black font-bold py-2.5 rounded-lg text-sm transition">
+                解鎖進入
+            </button>
+            <p id="auth-error" class="text-rose-500 text-xs text-center mt-3 hidden">密鑰錯誤，請重新輸入</p>
+        </div>
+    </div>
 
     <!-- 輕量提示訊息容器 -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 no-print"></div>
@@ -3253,7 +3295,70 @@
             });
         }
 
-        window.onload = initSystem;
+        // === 10. 通行密鑰驗證引擎 ===
+        const SYSTEM_ACCESS_KEY = "RX-2026-9988"; // ← 可在此改成你的專屬密鑰（勿用個人證件號）
+        const AUTH_STORAGE_KEY = "runxin_erp_auth_v1";
+
+        function checkAuthOnLoad() {
+            const screen = document.getElementById('auth-lock-screen');
+            // 手機掃碼檢視單據 (#v=...) 自動放行
+            if (window.location.hash && window.location.hash.startsWith('#v=')) {
+                if (screen) screen.classList.add('unlocked');
+                document.body.classList.remove('auth-locked');
+                return;
+            }
+            const isUnlocked = localStorage.getItem(AUTH_STORAGE_KEY) === 'ok' || sessionStorage.getItem(AUTH_STORAGE_KEY) === 'ok';
+            if (isUnlocked) {
+                if (screen) screen.classList.add('unlocked');
+                document.body.classList.remove('auth-locked');
+            } else {
+                document.body.classList.add('auth-locked');
+                if (screen) screen.classList.remove('unlocked');
+                setTimeout(() => document.getElementById('auth-key-input')?.focus(), 100);
+            }
+        }
+
+        function verifyAccessKey() {
+            const input = document.getElementById('auth-key-input');
+            const err = document.getElementById('auth-error');
+            const remember = document.getElementById('auth-remember')?.checked;
+            if ((input?.value || '').trim() === SYSTEM_ACCESS_KEY) {
+                if (remember) localStorage.setItem(AUTH_STORAGE_KEY, 'ok');
+                else sessionStorage.setItem(AUTH_STORAGE_KEY, 'ok');
+                document.getElementById('auth-lock-screen')?.classList.add('unlocked');
+                document.body.classList.remove('auth-locked');
+                if (err) err.classList.add('hidden');
+                if (input) input.value = '';
+            } else {
+                if (err) err.classList.remove('hidden');
+                if (input) { input.value = ''; input.focus(); }
+            }
+        }
+
+        function lockSystem() {
+            localStorage.removeItem(AUTH_STORAGE_KEY);
+            sessionStorage.removeItem(AUTH_STORAGE_KEY);
+            document.body.classList.add('auth-locked');
+            document.getElementById('auth-lock-screen')?.classList.remove('unlocked');
+            setTimeout(() => document.getElementById('auth-key-input')?.focus(), 100);
+        }
+
+        function injectLockButton() {
+            const navBtns = document.querySelector('#system-nav .flex.flex-wrap');
+            if (!navBtns || document.getElementById('btn-lock-sys')) return;
+            const btn = document.createElement('button');
+            btn.id = 'btn-lock-sys';
+            btn.onclick = lockSystem;
+            btn.className = 'px-3 py-2 rounded text-sm font-bold text-rose-400 hover:bg-rose-950/60 transition';
+            btn.innerHTML = '<i class="fa-solid fa-lock mr-1"></i>鎖定';
+            navBtns.appendChild(btn);
+        }
+
+        window.onload = function() {
+            checkAuthOnLoad();
+            initSystem();
+            injectLockButton();
+        };
     </script>
 </body>
 </html>
