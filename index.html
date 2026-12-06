@@ -1532,8 +1532,7 @@
             catch (err) { showToast('請點右上角瀏覽器選單進行分享', 'info'); }
             temp.remove();
         }
-
-        // === 電子公章繪製與開關控制 (东莞市万江润鑫水族器材用品厂) ===
+// === 電子公章繪製 (1:1 還原實體公章：东莞市万江润鑫水族器材用品厂(个体工商户)) ===
         function renderCompanyStamp() {
             const canvas = document.getElementById('company-stamp-canvas');
             if (!canvas) return;
@@ -1541,76 +1540,84 @@
             const size = canvas.width;
             const cx = size / 2;
             const cy = size / 2;
-            const stampColor = '#d41d1d';
+            const stampColor = '#d62828';
 
             ctx.clearRect(0, 0, size, size);
 
-            // 1. 繪製外圈紅框
+            // 1. 繪製單圈紅色外框
             ctx.save();
             ctx.strokeStyle = stampColor;
-            ctx.lineWidth = 13;
+            ctx.lineWidth = 14;
             ctx.beginPath();
-            ctx.arc(cx, cy, 216, 0, Math.PI * 2);
+            ctx.arc(cx, cy, 214, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
 
-            // 2. 繪製中央紅色五角星
-            ctx.save();
-            ctx.fillStyle = stampColor;
-            ctx.beginPath();
-            const outerR = 68;
-            const innerR = 26.5;
-            for (let i = 0; i < 10; i++) {
-                const r = i % 2 === 0 ? outerR : innerR;
-                const angle = -Math.PI / 2 + (i * Math.PI) / 5;
-                const x = cx + r * Math.cos(angle);
-                const y = cy + r * Math.sin(angle);
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-
-            // 3. 環形排布簡體中文廠名 (順時針均勻分布於上方圓弧)
-            const text = '东莞市万江润鑫水族器材用品厂';
-            const chars = text.split('');
-            const startDeg = -126; // 左下約 7:45 方向起筆
-            const endDeg = 126;    // 右下約 4:15 方向收尾
-            const stepDeg = (endDeg - startDeg) / (chars.length - 1);
-            const textRadius = 156;
+            // 2. 上方環形排布廠名與(个体工商户) — 中央留白無五角星
+            const topText = '东莞市万江润鑫水族器材用品厂(个体工商户)';
+            const topChars = topText.split('');
+            const topStartDeg = -132;
+            const topEndDeg = 128;
+            const topStepDeg = (topEndDeg - topStartDeg) / (topChars.length - 1);
+            const topRadius = 158;
 
             ctx.save();
             ctx.fillStyle = stampColor;
-            ctx.font = '900 44px "Noto Serif SC", "SimSun", "STSong", "Songti SC", serif';
+            ctx.font = '900 38px "Noto Serif SC", "SimSun", "STSong", "Songti SC", serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
 
-            chars.forEach((ch, idx) => {
-                const rad = ((startDeg + idx * stepDeg) * Math.PI) / 180;
+            topChars.forEach((ch, idx) => {
+                const rad = ((topStartDeg + idx * topStepDeg) * Math.PI) / 180;
                 ctx.save();
                 ctx.translate(cx, cy);
                 ctx.rotate(rad);
-                ctx.translate(0, -textRadius);
-                ctx.scale(0.80, 1.24); // 經典公章修長字體比例
+                ctx.translate(0, -topRadius);
+                ctx.scale(0.72, 1.32); // 實體公章修長比例
                 ctx.fillText(ch, 0, 0);
                 ctx.restore();
             });
             ctx.restore();
 
-            // 4. 輕微印泥紙紋顆粒感 (固定種子確保每次顯示一致)
+            // 3. 下方弧形編碼 4419530099965 (由左至右正向排布)
+            const codeText = '4419530099965';
+            const codeChars = codeText.split('');
+            const codeStartDeg = 38;
+            const codeEndDeg = -38;
+            const codeStepDeg = (codeEndDeg - codeStartDeg) / (codeChars.length - 1);
+            const codeRadius = 178;
+
+            ctx.save();
+            ctx.fillStyle = stampColor;
+            ctx.font = '900 26px "Arial", "Helvetica Neue", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            codeChars.forEach((ch, idx) => {
+                const rad = ((codeStartDeg + idx * codeStepDeg) * Math.PI) / 180;
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(rad);
+                ctx.translate(0, codeRadius);
+                ctx.scale(0.92, 1.05);
+                ctx.fillText(ch, 0, 0);
+                ctx.restore();
+            });
+            ctx.restore();
+
+            // 4. 模擬實體印泥輕微顆粒質感
             ctx.save();
             ctx.globalCompositeOperation = 'destination-out';
-            let seed = 20261205;
+            let seed = 20261206;
             const nextRand = () => {
                 seed = (seed * 1664525 + 1013904223) % 4294967296;
                 return seed / 4294967296;
             };
-            for (let i = 0; i < 420; i++) {
+            for (let i = 0; i < 480; i++) {
                 const x = nextRand() * size;
                 const y = nextRand() * size;
-                const r = 0.7 + nextRand() * 1.4;
-                ctx.fillStyle = `rgba(0,0,0,${0.18 + nextRand() * 0.35})`;
+                const r = 0.6 + nextRand() * 1.3;
+                ctx.fillStyle = `rgba(0,0,0,${0.15 + nextRand() * 0.32})`;
                 ctx.beginPath();
                 ctx.arc(x, y, r, 0, Math.PI * 2);
                 ctx.fill();
