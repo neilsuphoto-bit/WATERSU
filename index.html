@@ -21,18 +21,20 @@ table{width:100%;border-collapse:collapse;background:#fff}th,td{border-bottom:1p
 tr:hover td{background:#f7fbff}.right{text-align:right}.muted{color:#687785}.redtext{color:#c0392b;font-weight:800}.bluetext{color:#075da8;font-weight:800}
 .tag{display:inline-block;padding:3px 9px;border-radius:999px;background:#e8f4ff;color:#075da8;font-size:15px;font-weight:700}.tag.warn{background:#fff1d6;color:#9a5b00}.tag.low{background:#ffe2df;color:#a51f14}
 .cats{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0}.cats button{background:#e8eef3;color:#123c5f;padding:12px 16px}.cats button.active{background:#d97706;color:#fff}
+.tabs{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.tabs button{background:#e8eef3;color:#123c5f;font-size:21px;padding:15px 26px;border-radius:12px}.tabs button.active{background:#123c5f;color:#fff}
+tr.clickable{cursor:pointer}tr.detailrow td{background:#f7fbff;padding:14px}.detailrow table th{background:#dcebf7}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.space{justify-content:space-between}.mt{margin-top:16px}.mb{margin-bottom:16px}
 .notice{background:#fff7df;border:2px solid #f0c75e;padding:14px;border-radius:12px}.danger{background:#fff0ef;border-color:#e5a09a}
 a{color:#075da8;font-weight:700;cursor:pointer}
 #printArea{display:none}
 @media(max-width:760px){body{font-size:16px}main{padding:12px}header h1{font-size:22px}.bigbtn{font-size:24px;padding:24px 10px}table{display:block;overflow-x:auto;white-space:nowrap}}
-@page{size:A4;margin:12mm}
-@media print{body{background:#fff}header,nav,main{display:none!important}#printArea{display:block;font-size:12pt;color:#000}
-.print-head{text-align:center;position:relative;margin-bottom:8px}.print-head h2{margin:0;font-size:20pt}.print-head p{margin:2px}
-.doc-title{position:absolute;right:0;top:0;border:2px solid #000;padding:8px 14px;font-size:16pt;font-weight:800}
-.ptable{width:100%;border-collapse:collapse}.ptable th,.ptable td{border:1px solid #777;padding:4px 6px;font-size:10.5pt;white-space:normal}.ptable th{background:#eaf2f8!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@page{size:A4;margin:8mm}
+@media print{body{background:#fff}header,nav,main{display:none!important}#printArea{display:block;font-size:11pt;color:#000;line-height:1.15}
+.print-head{text-align:center;position:relative;margin-bottom:4px}.print-head h2{margin:0;font-size:16pt}.print-head p{margin:1px;font-size:9.5pt}
+.doc-title{position:absolute;right:0;top:0;border:2px solid #000;padding:5px 12px;font-size:14pt;font-weight:800}
+.ptable{width:100%;border-collapse:collapse}.ptable th,.ptable td{border:1px solid #777;padding:1.5px 4px;font-size:inherit;line-height:1.15;white-space:normal}.ptable thead{display:table-header-group}.pinfo{width:100%;border-collapse:collapse;margin:2px 0}.pinfo td{padding:1px 4px;font-size:inherit}.signtable{width:100%;border-collapse:collapse;margin-top:6px}.signtable td{border:1px solid #777;padding:10px 6px;font-size:inherit}.ptable th{background:#eaf2f8!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .grouprow td{background:#eaf2f8!important;color:#075da8;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.totalrow td{color:#075da8;font-weight:800}.sumgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;margin-top:10px}.sumgrid table{width:100%;border-collapse:collapse}.sumgrid td,.sumgrid th{border:1px solid #777;padding:4px 6px;font-size:10.5pt}.redprint{color:#c0392b}.sign{display:flex;justify-content:space-between;margin-top:24px}.pageno{text-align:right;margin-top:8px}}
+.totalrow td{color:#075da8;font-weight:800}.sumgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;margin-top:5px;page-break-inside:avoid}.sumgrid table{width:100%;border-collapse:collapse}.sumgrid td,.sumgrid th{border:1px solid #777;padding:2px 5px;font-size:inherit;line-height:1.15}.redprint{color:#c0392b}.sign{display:flex;justify-content:space-between;margin-top:10px}.pageno{text-align:right;margin-top:3px;font-size:9pt}}
 </style></head><body>
 <header><h1>工廠出貨管理系統</h1>
 <button class="orange" onclick="exportBackup()">⬇ 匯出備份 JSON</button>
@@ -53,13 +55,17 @@ function initialState(){
   settings:{company:"同發水族器材有限公司",address:"台北縣三峽鎮添福里15之16號",tel:"02-2671-2575",fax:"02-2671-0664",taxId:""},
   clients:SEED.clients,products:SEED.products,clientPrices:SEED.clientPrices,
   documents:SEED.recentShipments.map(d=>({id:d.nbr,type:"ship",date:d.date,client:d.client,clientName:d.clientName,items:[],net:+(d.total-d.tax).toFixed(2),tax:d.tax,total:d.total,taxMode:"exclusive",status:"active",historical:true})),
-  payments:[],priceHistory:[],seq:1};
+  payments:[],priceHistory:[],containers:[],seq:1};
 }
 let S;
 try{S=JSON.parse(localStorage.getItem(LS_KEY))||initialState()}catch(e){S=initialState()}
+function normalizeState(){if(!S.containers)S.containers=[];if(!S.payments)S.payments=[];
+ if(!S.priceHistory)S.priceHistory=[];if(!S.documents)S.documents=[];
+ if(!S.clientPrices)S.clientPrices=[];if(!S.settings)S.settings=initialState().settings}
+normalizeState();
 function save(){localStorage.setItem(LS_KEY,JSON.stringify(S))}
 save();
-let view="home",selClient=null,order=null,prodCat="全部",prodQuery="",prodPage=0,clientQuery="",billMonth=thisMonth(),histQuery="";
+let view="home",selClient=null,order=null,prodCat="全部",prodQuery="",prodPage=0,clientQuery="",billMonth=thisMonth(),histQuery="",docTab="ship",docPage=0,expandedDoc=null,expandedBill=null,clientTab="prices",clientDocPage=0;
 const clientById=id=>S.clients.find(c=>c.id===id);
 const productBySku=sku=>S.products.find(p=>p.sku===sku);
 const priceRec=(cid,sku)=>S.clientPrices.find(p=>p.client===cid&&p.item===sku);
@@ -75,10 +81,10 @@ function filteredProducts(cid){let list=S.products;
  const q=prodQuery.trim().toLowerCase();if(q)list=list.filter(p=>(p.sku+" "+p.name).toLowerCase().includes(q));
  if(cid)list=[...list].sort((a,b)=>(priceRec(cid,b.sku)?1:0)-(priceRec(cid,a.sku)?1:0)||a.sku.localeCompare(b.sku));
  return list}
-function nav(){const items=[["home","首頁"],["clients","客戶"],["products","產品庫存"],["orderQuote","開報價單"],["orderShip","開出貨單"],["billing","請款"],["history","歷史單據"],["settings","設定"]];
+function nav(){const items=[["home","首頁"],["clients","客戶"],["products","產品庫存"],["orderQuote","開報價單"],["orderShip","開出貨單"],["billing","請款"],["history","單據瀏覽"],["containers","貨櫃"],["settings","設定"]];
  $("#nav").innerHTML=items.map(([v,n])=>`<button class="${view===v?"active":""}" onclick="go('${v}')">${n}</button>`).join("")}
 function go(v){view=v;if(v==="orderQuote")startOrder("quote");if(v==="orderShip")startOrder("ship");render();window.scrollTo(0,0)}
-function render(){nav();({home:renderHome,clients:renderClients,client:renderClient,products:renderProducts,orderQuote:renderOrder,orderShip:renderOrder,billing:renderBilling,history:renderHistory,settings:renderSettings}[view]||renderHome)()}
+function render(){nav();({home:renderHome,clients:renderClients,client:renderClient,products:renderProducts,orderQuote:renderOrder,orderShip:renderOrder,billing:renderBilling,history:renderHistory,containers:renderContainers,settings:renderSettings}[view]||renderHome)()}
 function unpaidTotal(){const ship=S.documents.filter(d=>d.type==="ship"&&d.status==="active").reduce((a,d)=>a+d.total,0);const paid=S.payments.reduce((a,p)=>a+p.amount,0);return ship-paid}
 function renderHome(){const t=today(),td=S.documents.filter(d=>d.type==="ship"&&d.status==="active"&&d.date===t);
  const low=S.products.filter(p=>p.stock!==null&&p.safety!==null&&p.stock<=p.safety);
@@ -86,7 +92,8 @@ function renderHome(){const t=today(),td=S.documents.filter(d=>d.type==="ship"&&
  <button class="bigbtn" onclick="go('orderQuote')">開報價單</button>
  <button class="bigbtn green" onclick="go('orderShip')">開出貨單</button>
  <button class="bigbtn orange" onclick="go('billing')">印請款單</button>
- <button class="bigbtn secondary" onclick="go('clients')">查客戶庫存</button></div>
+ <button class="bigbtn secondary" onclick="go('clients')">查客戶庫存</button>
+ <button class="bigbtn" style="background:#6d4c00" onclick="go('containers')">貨櫃盤點</button></div>
  <div class="grid mt">
  <div class="card stat">今日出貨<b>${td.length} 張</b>${money(td.reduce((a,d)=>a+d.total,0))} 元</div>
  <div class="card stat">未收款（全部）<b>${money(unpaidTotal())} 元</b><span class="muted">歷史出貨減已登錄收款</span></div>
@@ -98,22 +105,46 @@ function clientTable(onclick){const q=clientQuery.trim().toLowerCase();const lis
  ${list.slice(0,200).map(c=>`<tr><td>${esc(c.id)}</td><td><b>${esc(c.name)}</b></td><td>${esc(c.tel)}</td><td>${esc(c.contact)}</td><td><button class="small" onclick="${onclick}('${esc(c.id)}')">選這個</button></td></tr>`).join("")}</table>`}
 function restoreFocus(el){const v=el.value;setTimeout(()=>{const n=document.querySelector(".search");if(n){n.focus();n.setSelectionRange(v.length,v.length)}},0)}
 function renderClients(){$("#app").innerHTML=`<div class="card"><h2>客戶（共 ${S.clients.length} 家）</h2>${clientTable("openClient")}</div>`}
-function openClient(id){selClient=id;view="client";render()}
+function openClient(id){selClient=id;clientTab="prices";clientDocPage=0;expandedDoc=null;expandedBill=null;view="client";render()}
+function setClientTab(tab){clientTab=tab;clientDocPage=0;expandedDoc=null;expandedBill=null;render()}
+function setDocTab(tab){docTab=tab;docPage=0;expandedDoc=null;expandedBill=null;render()}
 function renderClient(){const c=clientById(selClient);if(!c)return go("clients");
- const docs=S.documents.filter(d=>d.client===c.id).sort((a,b)=>b.date.localeCompare(a.date));
  const prices=S.clientPrices.filter(p=>p.client===c.id);
- const hist=S.priceHistory.filter(h=>h.client===c.id).slice().reverse();
+ const ships=S.documents.filter(d=>d.client===c.id&&d.type==="ship").sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+ const quotes=S.documents.filter(d=>d.client===c.id&&d.type==="quote").sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+ const bills=billingRows(c.id,"");
+ const tabs=[["prices",`專屬價格表 ${prices.length}`],["ship",`出貨單 ${ships.length}`],["quote",`報價單 ${quotes.length}`],["billing",`請款單 ${bills.length}`]];
+ let body="";
+ if(clientTab==="prices"){
+  const hist=S.priceHistory.filter(h=>h.client===c.id).slice().reverse();
+  body=`<div class="card"><div class="row space"><h3>專屬價格表（${prices.length} 項）</h3><button onclick="addClientPrice('${esc(c.id)}')">＋ 新增專屬價</button></div>
+  <table><tr><th>產品編號</th><th>產品名稱</th><th class="right">專屬價</th><th></th></tr>
+  ${prices.map(p=>{const pr=productBySku(p.item);return `<tr><td>${esc(p.item)}</td><td>${esc(pr?pr.name:"")}</td><td class="right"><b>${money(p.price)}</b></td>
+  <td><button class="small" onclick="editPrice('${esc(c.id)}','${esc(p.item)}')">改價</button> <button class="small red" onclick="deletePrice('${esc(c.id)}','${esc(p.item)}')">刪除</button></td></tr>`}).join("")||'<tr><td colspan="4">尚無專屬價</td></tr>'}</table></div>
+  <div class="card"><h3>改價紀錄</h3>${hist.length?`<table><tr><th>日期</th><th>產品</th><th class="right">舊價</th><th class="right">新價</th></tr>${hist.map(h=>`<tr><td>${h.date}</td><td>${esc(h.item)} ${esc(h.name||"")}</td><td class="right">${h.old===null?"—":money(h.old)}</td><td class="right">${money(h.new)}</td></tr>`).join("")}</table>`:"尚無改價紀錄"}</div>`;
+ }else if(clientTab==="billing"){
+  const page=bills.slice(clientDocPage*30,clientDocPage*30+30);
+  body=pickBillingHtml(c.id)+`<div class="card"><h3>${esc(c.name)} 請款單（逐月彙總，共 ${bills.length} 張，新月份在前）</h3>
+  <p class="muted">點一列看該月出貨明細，可列印請款明細表。</p>
+  <table><tr><th>結帳月份</th><th>出貨張數</th><th class="right">本月出貨</th><th class="right">前期未收</th><th class="right">已收</th><th class="right">合計應收</th><th></th></tr>
+  ${billBrowseRows(page,false)||'<tr><td colspan="7">尚無請款單</td></tr>'}</table>
+  ${pagerHtml(clientDocPage,bills.length,"setClientDocPage")}</div>`;
+ }else{
+  const docs=clientTab==="ship"?ships:quotes;
+  const page=docs.slice(clientDocPage*30,clientDocPage*30+30);
+  body=`<div class="card"><h3>${esc(c.name)} ${clientTab==="ship"?"出貨單":"報價單"}（共 ${docs.length} 張，最新在前）</h3>
+  <p class="muted">點一列展開品項明細。</p>
+  <table><tr><th>日期</th><th>單號</th><th>類型</th><th class="right">總額</th><th>狀態</th><th></th></tr>
+  ${docBrowseRows(page,false)||'<tr><td colspan="6">尚無單據</td></tr>'}</table>
+  ${pagerHtml(clientDocPage,docs.length,"setClientDocPage")}</div>`;
+ }
  $("#app").innerHTML=`<div class="card"><div class="row space"><h2>${esc(c.id)}　${esc(c.name)}</h2><div class="row">
  <button onclick="startOrderFor('quote','${esc(c.id)}')">開報價單</button><button class="green" onclick="startOrderFor('ship','${esc(c.id)}')">開出貨單</button>
  <button class="secondary" onclick="go('clients')">回客戶表</button></div></div>
- <p>電話：${esc(c.tel)||"—"}　傳真：${esc(c.fax)||"—"}　聯絡人：${esc(c.contact)||"—"}<br>地址：${esc(c.addr)||"—"}　統編：${esc(c.taxId)||"—"}</p></div>
- <div class="card"><div class="row space"><h3>專屬價格表（${prices.length} 項）</h3><button onclick="addClientPrice('${esc(c.id)}')">＋ 新增專屬價</button></div>
- <table><tr><th>產品編號</th><th>產品名稱</th><th class="right">專屬價</th><th></th></tr>
- ${prices.map(p=>{const pr=productBySku(p.item);return `<tr><td>${esc(p.item)}</td><td>${esc(pr?pr.name:"")}</td><td class="right"><b>${money(p.price)}</b></td>
- <td><button class="small" onclick="editPrice('${esc(c.id)}','${esc(p.item)}')">改價</button> <button class="small red" onclick="deletePrice('${esc(c.id)}','${esc(p.item)}')">刪除</button></td></tr>`}).join("")||'<tr><td colspan="4">尚無專屬價</td></tr>'}</table></div>
- <div class="card"><h3>歷史出貨／單據（${docs.length} 張）</h3><table><tr><th>日期</th><th>單號</th><th>類型</th><th class="right">總額</th><th>狀態</th><th></th></tr>
- ${docs.slice(0,100).map(d=>docRow(d)).join("")}</table></div>
- <div class="card"><h3>改價紀錄</h3>${hist.length?`<table><tr><th>日期</th><th>產品</th><th class="right">舊價</th><th class="right">新價</th></tr>${hist.map(h=>`<tr><td>${h.date}</td><td>${esc(h.item)} ${esc(h.name||"")}</td><td class="right">${h.old===null?"—":money(h.old)}</td><td class="right">${money(h.new)}</td></tr>`).join("")}</table>`:"尚無改價紀錄"}</div>`}
+ <p>電話：${esc(c.tel)||"—"}　傳真：${esc(c.fax)||"—"}　聯絡人：${esc(c.contact)||"—"}<br>地址：${esc(c.addr)||"—"}　統編：${esc(c.taxId)||"—"}</p>
+ <div class="tabs">${tabs.map(([k,n])=>`<button class="${clientTab===k?"active":""}" onclick="setClientTab('${k}')">${n}</button>`).join("")}</div></div>
+ ${body}`}
+
 function setClientPrice(cid,sku,newPrice){const p=productBySku(sku),r=priceRec(cid,sku),old=r?+r.price:null;
  if(r)r.price=newPrice;else S.clientPrices.push({client:cid,item:sku,price:newPrice,unit:p?p.unit:"",lastDate:today()});
  S.priceHistory.push({date:today(),client:cid,item:sku,name:p?p.name:"",old,new:newPrice});save()}
@@ -200,7 +231,7 @@ function saveOrder(print){if(!order.items.length)return alert("還沒有加入�
  S.documents.push(doc);let msg=`已儲存${doc.type==="quote"?"報價單":"出貨單"} ${id}，總計 ${money(doc.total)}`;
  if(doc.type==="ship"){const sk=applyStock(doc,-1);if(sk)msg+=`\n有 ${sk} 項庫存待盤點，未扣庫存。`}
  save();alert(msg);if(print)printDoc(doc);
- order=null;view="history";render()}
+ order=null;docTab=doc.type;docPage=0;expandedDoc=null;view="history";render()}
 function docRow(d){return `<tr><td>${d.date}</td><td>${esc(d.id)}</td><td>${d.type==="quote"?"報價":"出貨"}</td><td class="right">${money(d.total)}</td>
  <td>${d.status==="void"?'<span class="redtext">已作廢</span>':"正常"}</td>
  <td><button class="small" onclick="printDocById('${esc(d.id)}')">列印</button>
@@ -210,28 +241,127 @@ function quoteToShip(id){const q=S.documents.find(d=>d.id===id);if(!q||!confirm(
  const roc=new Date().getFullYear()-1911;
  const doc={...JSON.parse(JSON.stringify(q)),id:String(roc)+today().slice(5).replace("-","")+String(S.seq++).padStart(3,"0"),type:"ship",date:today(),status:"active"};
  S.documents.push(doc);const sk=applyStock(doc,-1);save();alert("已轉出貨單 "+doc.id+(sk?`，${sk} 項待盤點未扣庫存`:""));render()}
-function voidDoc(id){const d=S.documents.find(x=>x.id===id);if(!d||!confirm("確定作廢這張單？出貨單作廢會把庫存補回。"))return;
+function voidDoc(id){const d=S.documents.find(x=>x.id===id);if(!d||!confirm(d.historical?"這是歷史單據，確定要作廢嗎？作廢後請款彙總將不計入這張單。":"確定作廢這張單？出貨單作廢會把庫存補回。"))return;
  d.status="void";if(d.type==="ship"&&!d.historical)applyStock(d,1);save();render()}
-function renderHistory(){const q=histQuery.trim().toLowerCase();
- const list=S.documents.filter(d=>!q||(d.id+" "+d.client+" "+d.clientName+" "+d.date).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
- $("#app").innerHTML=`<div class="card"><h2>歷史單據（${list.length} 張）</h2>
- <input class="search" placeholder="搜尋單號／客戶／日期" value="${esc(histQuery)}" oninput="histQuery=this.value;render();restoreFocus(this)">
- <table class="mt"><tr><th>日期</th><th>單號</th><th>客戶</th><th>類型</th><th class="right">總額</th><th>狀態</th><th></th></tr>
- ${list.slice(0,200).map(d=>`<tr><td>${d.date}</td><td>${esc(d.id)}</td><td>${esc(d.client)} ${esc(d.clientName)}</td><td>${d.type==="quote"?"報價":"出貨"}</td><td class="right">${money(d.total)}</td><td>${d.status==="void"?'<span class="redtext">已作廢</span>':"正常"}</td>
- <td><button class="small" onclick="printDocById('${esc(d.id)}')">重印</button> ${d.type==="quote"&&d.status==="active"?`<button class="small green" onclick="quoteToShip('${esc(d.id)}')">轉出貨</button>`:""} ${d.status==="active"?`<button class="small red" onclick="voidDoc('${esc(d.id)}')">作廢</button>`:""}</td></tr>`).join("")}</table></div>`}
+function docKey(d){return d.type+"|"+d.id+"|"+d.date}
+function toggleDoc(key){expandedDoc=expandedDoc===key?null:key;render()}
+function toggleBill(key){expandedBill=expandedBill===key?null:key;render()}
+function docItemsHtml(d){
+ if(!d.items||!d.items.length)return `<p class="muted">這張單沒有品項明細（歷史單據只存單頭金額）。淨額 ${money(d.net)}　稅額 ${money(d.tax)}　總計 <b>${money(d.total)}</b></p>`;
+ return `<table><tr><th>產品編號</th><th>產品名稱</th><th class="right">數量</th><th>單位</th><th class="right">單價</th><th class="right">金額</th></tr>
+ ${d.items.map(i=>`<tr><td>${esc(i.sku)}</td><td>${esc(i.name)}</td><td class="right">${i.qty}</td><td>${esc(i.unit)}</td><td class="right">${money(i.price)}</td><td class="right">${money(i.qty*i.price)}</td></tr>`).join("")}
+ <tr><td colspan="5" class="right"><b>淨額 ${money(d.net)}　稅額 ${money(d.tax)}</b></td><td class="right"><b class="bluetext">${money(d.total)}</b></td></tr></table>`}
+function docBrowseRows(docs,showClient){
+ return docs.map(d=>{const key=docKey(d),open=expandedDoc===key;
+  return `<tr class="clickable" onclick="toggleDoc('${esc(key)}')"><td>${open?"▾":"▸"} ${d.date}</td><td>${esc(d.id)}</td>
+  ${showClient?`<td><b>${esc(d.client)} ${esc(d.clientName)}</b></td>`:""}
+  <td>${d.type==="quote"?"報價單":"出貨單"}</td><td class="right"><b>${money(d.total)}</b></td>
+  <td>${d.status==="void"?'<span class="redtext">已作廢</span>':"正常"}${d.billed?' <span class="tag warn">已請款</span>':""}</td>
+  <td><button class="small" onclick="event.stopPropagation();printDocById('${esc(d.id)}')">重印</button>
+  ${d.type==="quote"&&d.status==="active"?`<button class="small green" onclick="event.stopPropagation();quoteToShip('${esc(d.id)}')">轉出貨</button>`:""}
+  ${d.status==="active"?`<button class="small red" onclick="event.stopPropagation();voidDoc('${esc(d.id)}')">作廢</button>`:""}</td></tr>
+  ${open?`<tr class="detailrow"><td colspan="${showClient?7:6}">${docItemsHtml(d)}</td></tr>`:""}`}).join("")}
+function pagerHtml(page,total,fn){
+ const pages=Math.max(1,Math.ceil(total/30));
+ return `<div class="row mt"><button class="secondary" ${page===0?"disabled":""} onclick="${fn}(${page-1})">上一頁</button>
+ <span>第 ${page+1} 頁／共 ${pages} 頁（${total} 筆）</span>
+ <button class="secondary" ${page+1>=pages?"disabled":""} onclick="${fn}(${page+1})">下一頁</button></div>`}
+function setDocPage(n){docPage=n;expandedDoc=null;expandedBill=null;render()}
+function setClientDocPage(n){clientDocPage=n;expandedDoc=null;expandedBill=null;render()}
+// 請款單清單：出貨單依「月份＋客戶」彙總。cid 有值時只算該客戶。
+function billingRows(cid,q){
+ const map=new Map();
+ for(const d of S.documents){
+  if(d.type!=="ship"||d.status!=="active")continue;
+  if(cid&&d.client!==cid)continue;
+  const month=d.date.slice(0,7),key=month+"|"+d.client;
+  let r=map.get(key);
+  if(!r){r={month,cid:d.client,name:d.clientName,count:0,total:0,docs:[]};map.set(key,r)}
+  r.count++;r.total+=d.total;r.docs.push(d)}
+ const rows=[...map.values()];
+ // 前期未收：同客戶逐月累計（出貨累計－收款累計，皆不含本月）
+ const byClient=new Map();
+ for(const r of rows){if(!byClient.has(r.cid))byClient.set(r.cid,[]);byClient.get(r.cid).push(r)}
+ for(const[c,list]of byClient){
+  list.sort((a,b)=>a.month.localeCompare(b.month));
+  const pays=S.payments.filter(p=>p.client===c).sort((a,b)=>a.month.localeCompare(b.month));
+  let shipCum=0,payCum=0,pi=0;
+  for(const r of list){
+   while(pi<pays.length&&pays[pi].month<r.month){payCum+=pays[pi].amount;pi++}
+   r.prev=shipCum-payCum;
+   r.paid=pays.filter(p=>p.month===r.month).reduce((a,p)=>a+p.amount,0);
+   r.due=r.prev+r.total-r.paid;
+   shipCum+=r.total}}
+ let out=rows.sort((a,b)=>b.month.localeCompare(a.month)||b.due-a.due);
+ if(q)out=out.filter(r=>(r.cid+" "+r.name+" "+r.month+" "+rocMonth(r.month)).toLowerCase().includes(q));
+ return out}
+function billBrowseRows(rows,showClient){
+ return rows.map(r=>{const key=r.month+"|"+r.cid,open=expandedBill===key;
+  const docs=[...r.docs].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+  return `<tr class="clickable" onclick="toggleBill('${esc(key)}')"><td>${open?"▾":"▸"} <b>${rocMonth(r.month)}</b><br><span class="muted">${r.month}</span></td>
+  ${showClient?`<td><b>${esc(r.cid)} ${esc(r.name)}</b></td>`:""}
+  <td>${r.count} 張</td><td class="right">${money(r.total)}</td><td class="right">${money(r.prev)}</td>
+  <td class="right">${money(r.paid)}</td><td class="right"><b class="${r.due>0?"redtext":""}">${money(r.due)}</b></td>
+  <td><button class="small orange" onclick="event.stopPropagation();printBilling('${esc(r.cid)}','${r.month}')">印請款明細表</button>
+  <button class="small" onclick="event.stopPropagation();goPickBilling('${esc(r.cid)}')">勾選請款</button></td></tr>
+  ${open?`<tr class="detailrow"><td colspan="${showClient?8:7}">
+   <table><tr><th>出貨日期</th><th>出貨單號</th><th class="right">淨額</th><th class="right">稅額</th><th class="right">小計</th><th>品項</th></tr>
+   ${docs.map(d=>`<tr><td>${d.date}</td><td>${esc(d.id)}</td><td class="right">${money(d.net)}</td><td class="right">${money(d.tax)}</td><td class="right"><b>${money(d.total)}</b></td>
+   <td>${d.items&&d.items.length?d.items.map(i=>`${esc(i.sku)} ${esc(i.name)} ×${i.qty} ${esc(i.unit)}`).join("；"):"（無品項明細）"}</td></tr>`).join("")}
+   </table></td></tr>`:""}`}).join("")}
+function renderHistory(){
+ const q=histQuery.trim().toLowerCase();
+ const shipCount=S.documents.filter(d=>d.type==="ship").length;
+ const quoteCount=S.documents.filter(d=>d.type==="quote").length;
+ const tabs=[["all",`全部 ${S.documents.length}`],["ship",`出貨單 ${shipCount}`],["quote",`報價單 ${quoteCount}`],["billing","請款單"]];
+ let body="";
+ if(docTab==="billing"){
+  const rows=billingRows(null,q);
+  const page=rows.slice(docPage*30,docPage*30+30);
+  body=`<p class="muted">請款單由出貨單依月份＋客戶自動彙總，共 ${rows.length} 張（新月份在前）。點一列看該月出貨明細。</p>
+  <table><tr><th>結帳月份</th><th>客戶</th><th>出貨張數</th><th class="right">本月出貨</th><th class="right">前期未收</th><th class="right">已收</th><th class="right">合計應收</th><th></th></tr>
+  ${billBrowseRows(page,true)||'<tr><td colspan="8">查無請款單</td></tr>'}</table>
+  ${pagerHtml(docPage,rows.length,"setDocPage")}`;
+ }else{
+  const list=S.documents
+   .filter(d=>docTab==="all"||d.type===docTab)
+   .filter(d=>!q||(d.id+" "+d.client+" "+d.clientName+" "+d.date).toLowerCase().includes(q))
+   .sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+  const page=list.slice(docPage*30,docPage*30+30);
+  body=`<p class="muted">共 ${list.length} 張，最新在前。點一列展開品項明細。</p>
+  <table><tr><th>日期</th><th>單號</th><th>客戶</th><th>類型</th><th class="right">總額</th><th>狀態</th><th></th></tr>
+  ${docBrowseRows(page,true)||'<tr><td colspan="7">查無單據</td></tr>'}</table>
+  ${pagerHtml(docPage,list.length,"setDocPage")}`;
+ }
+ $("#app").innerHTML=`<div class="card"><h2>單據瀏覽</h2>
+ <div class="tabs">${tabs.map(([k,n])=>`<button class="${docTab===k?"active":""}" onclick="setDocTab('${k}')">${n}</button>`).join("")}</div>
+ <input class="search" placeholder="搜尋客戶名稱／編號／單號／年份" value="${esc(histQuery)}" oninput="histQuery=this.value;docPage=0;render();restoreFocus(this)">
+ ${body}</div>`}
+
 function monthDocs(cid,month){return S.documents.filter(d=>d.type==="ship"&&d.status==="active"&&d.client===cid&&d.date.startsWith(month))}
 function prevUnpaid(cid,month){const ship=S.documents.filter(d=>d.type==="ship"&&d.status==="active"&&d.client===cid&&d.date.slice(0,7)<month).reduce((a,d)=>a+d.total,0);
  const paid=S.payments.filter(p=>p.client===cid&&p.month<month).reduce((a,p)=>a+p.amount,0);return ship-paid}
 function monthPaid(cid,month){return S.payments.filter(p=>p.client===cid&&p.month===month).reduce((a,p)=>a+p.amount,0)}
-function renderBilling(){const cids=[...new Set(S.documents.filter(d=>d.type==="ship"&&d.status==="active"&&d.date.startsWith(billMonth)).map(d=>d.client))];
+function renderBilling(){
+ const modeTabs=`<div class="tabs"><button class="${billMode==="month"?"active":""}" onclick="billMode='month';render()">依月份請款</button>
+ <button class="${billMode==="pick"?"active":""}" onclick="billMode='pick';render()">勾選訂單合併請款</button></div>`;
+ if(billMode==="pick"){
+  const shipClients=[...new Set(S.documents.filter(d=>d.type==="ship"&&d.status==="active").map(d=>d.client))];
+  if(!billClient||!shipClients.includes(billClient))billClient=shipClients[0]||null;
+  $("#app").innerHTML=`<div class="card"><h2>請款</h2>${modeTabs}
+  <div class="row"><label style="font-size:20px">選客戶：<select style="font-size:20px" onchange="billClient=this.value;selectedDocs.clear();render()">
+  ${shipClients.map(cid=>{const c=clientById(cid);return `<option value="${esc(cid)}" ${cid===billClient?"selected":""}>${esc(cid)} ${esc(c?c.name:cid)}</option>`}).join("")}</select></label></div></div>
+  ${billClient?pickBillingHtml(billClient):'<div class="card">尚無出貨單</div>'}`;
+  return}
+ const cids=[...new Set(S.documents.filter(d=>d.type==="ship"&&d.status==="active"&&d.date.startsWith(billMonth)).map(d=>d.client))];
  const rows=cids.map(cid=>{const docs=monthDocs(cid,billMonth),total=docs.reduce((a,d)=>a+d.total,0),prev=prevUnpaid(cid,billMonth),paid=monthPaid(cid,billMonth);
   return{cid,name:(clientById(cid)||{}).name||docs[0].clientName,count:docs.length,total,prev,paid,due:prev+total-paid}}).sort((a,b)=>b.due-a.due);
- $("#app").innerHTML=`<div class="card"><h2>每月請款</h2>
+ $("#app").innerHTML=`<div class="card"><h2>每月請款</h2>${modeTabs}
  <div class="row"><label>結帳月份：<input type="month" value="${billMonth}" onchange="billMonth=this.value;render()"></label></div>
  <table class="mt"><tr><th>客戶</th><th>出貨張數</th><th class="right">本月出貨</th><th class="right">前期未收</th><th class="right">本月已收</th><th class="right">合計應收</th><th></th></tr>
  ${rows.map(r=>`<tr><td><b>${esc(r.cid)} ${esc(r.name)}</b></td><td>${r.count}</td><td class="right">${money(r.total)}</td><td class="right">${money(r.prev)}</td><td class="right">${money(r.paid)}</td><td class="right"><b class="${r.due>0?"redtext":""}">${money(r.due)}</b></td>
- <td><button class="small" onclick="toggleBillDetail('${esc(r.cid)}')">明細</button> <button class="small orange" onclick="printBilling('${esc(r.cid)}')">印請款明細表</button> <button class="small green" onclick="recordPayment('${esc(r.cid)}')">已收款</button></td></tr>
- <tr id="bill-${esc(r.cid)}" style="display:none"><td colspan="7">${monthDocs(r.cid,billMonth).map(d=>`${d.date}　單號 ${esc(d.id)}　${money(d.total)} 元`).join("<br>")}</td></tr>`).join("")||'<tr><td colspan="7">這個月份沒有出貨</td></tr>'}</table></div>
+ <td><button class="small" onclick="toggleBillDetail('${esc(r.cid)}')">明細</button> <button class="small orange" onclick="printBilling('${esc(r.cid)}')">印請款明細表</button> <button class="small" onclick="goPickBilling('${esc(r.cid)}')">勾選請款</button> <button class="small green" onclick="recordPayment('${esc(r.cid)}')">已收款</button></td></tr>
+ <tr id="bill-${esc(r.cid)}" style="display:none"><td colspan="7">${monthDocs(r.cid,billMonth).map(d=>`${d.date}　單號 ${esc(d.id)}　${money(d.total)} 元${d.billed?"（已請款）":""}`).join("<br>")}</td></tr>`).join("")||'<tr><td colspan="7">這個月份沒有出貨</td></tr>'}</table></div>
  <div class="card"><h3>未收清單</h3>${rows.filter(r=>r.due>0).map(r=>`<p>${esc(r.cid)} ${esc(r.name)}：<b class="redtext">${money(r.due)} 元</b></p>`).join("")||"本月客戶皆已收清"}</div>`}
 function toggleBillDetail(cid){const el=document.getElementById("bill-"+cid);el.style.display=el.style.display==="none"?"":"none"}
 function recordPayment(cid){const c=clientById(cid);const v=prompt(`${c?c.name:cid} ${billMonth} 已收款金額：`);if(v===null)return;
@@ -241,42 +371,253 @@ function printHead(title){const s=S.settings;return `<div class="print-head"><di
 function rocMonth(month){const[y,m]=month.split("-");return String(+y-1911).padStart(3,"0")+m}
 function printDocById(id){const d=S.documents.find(x=>x.id===id);if(d)printDoc(d)}
 function printDoc(d){const c=clientById(d.client)||{name:d.clientName};
- const items=d.items.length?d.items.map(i=>`<tr><td>${esc(i.sku)} ${esc(i.name)}</td><td></td><td>${i.qty} ${esc(i.unit)}</td><td class="right">${money(i.price)}</td><td class="right">${money(i.qty*i.price)}</td><td></td></tr>`).join("")
- :`<tr><td colspan="6">歷史單據（無品項明細）</td></tr>`;
- $("#printArea").innerHTML=`${printHead(d.type==="quote"?"報 價 單":"出 貨 單")}
- <p>客戶：<b>${esc(d.client)} ${esc(c.name)}</b>　電話：${esc(c.tel||"")}　傳真：${esc(c.fax||"")}<br>地址：${esc(c.addr||"")}　統編：${esc(c.taxId||"")}<br>單號：${esc(d.id)}　日期：${d.date}</p>
- <table class="ptable"><tr><th>產品名稱</th><th>件數</th><th>數量</th><th class="right">單價</th><th class="right">金額</th><th>備註</th></tr>${items}
- <tr class="totalrow"><td colspan="2">出貨數量 ${d.items.reduce((a,i)=>a+i.qty,0)}</td><td colspan="4" class="right">出貨金額 ${money(d.net)}　出貨稅額 ${money(d.tax)}　出貨總計 ${money(d.total)}</td></tr></table>
- <div class="sign"><span>收款人員：＿＿＿＿＿＿</span><span>客戶簽收：＿＿＿＿＿＿</span></div><div class="pageno">第 1 頁</div>`;
+ const pt=printFontPt(Math.max(1,d.items.length)+1);
+ const items=d.items.length?d.items.map(i=>`<tr><td>${esc(i.sku)}　${esc(i.name)}</td><td></td><td class="right">${i.cases||""}</td><td class="right">${(+i.qty).toLocaleString()} ${esc(i.unit||"")}</td><td class="right">${money(i.price)}</td><td class="right">${money(i.qty*i.price)}</td><td>${esc(i.remark||i.note||"")}</td></tr>`).join("")
+ :`<tr><td colspan="7">歷史單據（無品項明細）</td></tr>`;
+ $("#printArea").innerHTML=`<div class="print-doc" style="font-size:${pt}pt">${printHead(d.type==="quote"?"報 價 單":"出 貨 單")}
+ <table class="pinfo"><tr><td>客戶名稱：<b>${esc(d.client)}　${esc(c.name)}</b></td><td>單號：${esc(d.id)}</td><td>電話：${esc(c.tel||"")}</td></tr>
+ <tr><td>客戶地址：${esc(c.addr||"")}</td><td>日期：${d.date}</td><td>傳真：${esc(c.fax||"")}</td></tr>
+ <tr><td>統編：${esc(c.taxId||"")}</td><td>發票：${esc(d.invoice||"")}</td><td></td></tr></table>
+ <table class="ptable"><thead><tr><th>產品名稱</th><th>出貨日期</th><th class="right">件數</th><th class="right">數量</th><th class="right">單價</th><th class="right">金額</th><th>備註</th></tr></thead><tbody>${items}
+ <tr class="totalrow"><td colspan="3">出貨數量 ${d.items.reduce((a,i)=>a+(+i.qty||0),0).toLocaleString()}</td><td colspan="4" class="right">出貨金額：$${money(d.net)}　出貨稅額：$${money(d.tax)}　出貨總計：$${money(d.total)}</td></tr></tbody></table>
+ <table class="signtable"><tr><td style="width:12%">收款<br>人員</td><td style="width:38%"></td><td style="width:12%">客戶<br>簽收</td><td></td></tr></table>
+ <div class="pageno">第 1 頁</div></div>`;
  window.print()}
-function printBilling(cid){const c=clientById(cid)||{name:cid},docs=monthDocs(cid,billMonth).sort((a,b)=>a.date.localeCompare(b.date));
+function printBilling(cid,month){month=month||billMonth;
+ printBillingDocs(cid,monthDocs(cid,month),month)}
+// ===== 勾選合併請款 =====
+let billMode="month",billClient=null,billPickShowAll=false,billPickQuery="";
+const selectedDocs=new Set();
+function selectedDocList(cid){return S.documents.filter(d=>d.type==="ship"&&d.status==="active"&&(!cid||d.client===cid)&&selectedDocs.has(docKey(d)))}
+function togglePick(key,checked){checked?selectedDocs.add(key):selectedDocs.delete(key);render()}
+function pickAllVisible(cid){pickVisibleDocs(cid).forEach(d=>selectedDocs.add(docKey(d)));render()}
+function clearPicks(){selectedDocs.clear();render()}
+function pickVisibleDocs(cid){const q=billPickQuery.trim().toLowerCase();
+ return S.documents.filter(d=>d.type==="ship"&&d.status==="active"&&d.client===cid)
+  .filter(d=>billPickShowAll||!d.billed)
+  .filter(d=>!q||(d.id+" "+d.date).toLowerCase().includes(q))
+  .sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id))}
+function goPickBilling(cid){billMode="pick";billClient=cid;billPickQuery="";view="billing";render();window.scrollTo(0,0)}
+function markBilled(cid,print){const docs=selectedDocList(cid);
+ if(!docs.length)return alert("還沒有勾選出貨單");
+ if(print)printBillingDocs(cid,docs);
+ docs.forEach(d=>{d.billed=true;d.billedDate=today()});save();
+ alert(`已標記 ${docs.length} 張出貨單為已請款`);selectedDocs.clear();render()}
+function printPicked(cid){const docs=selectedDocList(cid);
+ if(!docs.length)return alert("還沒有勾選出貨單");printBillingDocs(cid,docs)}
+function pickBillingHtml(cid){
+ const docs=pickVisibleDocs(cid),sel=selectedDocList(cid);
+ const selTotal=sel.reduce((a,d)=>a+d.total,0);
+ const page=docs.slice(0,500);
+ return `<div class="card"><h3>勾選出貨單合併請款（可跨月）</h3>
+ <div class="row"><label style="font-size:20px"><input type="checkbox" style="width:26px;height:26px;vertical-align:middle" ${billPickShowAll?"checked":""} onchange="billPickShowAll=this.checked;render()"> 顯示全部（含已請款）</label>
+ <input class="search" placeholder="搜尋單號／日期" value="${esc(billPickQuery)}" oninput="billPickQuery=this.value;render();restoreFocus(this)">
+ <button class="secondary" onclick="pickAllVisible('${esc(cid)}')">全選目前清單（${docs.length} 張）</button>
+ <button class="secondary" onclick="clearPicks()">清除勾選</button></div>
+ <div class="notice mt" style="font-size:22px">已勾選 <b>${sel.length} 張</b>，合計 <b class="bluetext">${money(selTotal)} 元</b>
+ <div class="row mt"><button class="orange" style="font-size:22px;padding:16px 26px" onclick="printPicked('${esc(cid)}')">產生請款單（列印）</button>
+ <button class="green" style="font-size:22px;padding:16px 26px" onclick="markBilled('${esc(cid)}',true)">列印並標記已請款</button>
+ <button class="secondary" onclick="markBilled('${esc(cid)}',false)">只標記已請款</button></div></div>
+ <table class="mt"><tr><th>勾選</th><th>出貨日期</th><th>單號</th><th class="right">淨額</th><th class="right">稅額</th><th class="right">小計</th><th>狀態</th><th>品項</th></tr>
+ ${page.map(d=>`<tr><td><input type="checkbox" style="width:30px;height:30px" ${selectedDocs.has(docKey(d))?"checked":""} onchange="togglePick('${esc(docKey(d))}',this.checked)"></td>
+ <td>${d.date}</td><td>${esc(d.id)}</td><td class="right">${money(d.net)}</td><td class="right">${money(d.tax)}</td><td class="right"><b>${money(d.total)}</b></td>
+ <td>${d.billed?'<span class="tag warn">已請款</span>':'<span class="tag">未請款</span>'}</td>
+ <td>${d.items&&d.items.length?d.items.slice(0,3).map(i=>esc(i.sku)+" "+esc(i.name)+" ×"+i.qty).join("；")+(d.items.length>3?"…":""):"（無品項明細）"}</td></tr>`).join("")||'<tr><td colspan="8">沒有符合的出貨單（已請款的單預設不顯示，可勾上方「顯示全部」）</td></tr>'}</table>
+ ${docs.length>500?`<p class="muted">清單共 ${docs.length} 張，只顯示最近 500 張，可用搜尋縮小範圍。</p>`:""}</div>`}
+// ===== 列印密度 =====
+function printFontPt(rows){return rows<=15?11:rows<=25?9.5:rows<=40?8.5:7.5}
+function printBillingDocs(cid,docsIn,month){
+ const c=clientById(cid)||{name:cid};
+ const docs=[...docsIn].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  const net=docs.reduce((a,d)=>a+d.net,0),tax=docs.reduce((a,d)=>a+d.tax,0),total=docs.reduce((a,d)=>a+d.total,0);
- const prev=prevUnpaid(cid,billMonth),paid=monthPaid(cid,billMonth),qty=docs.reduce((a,d)=>a+d.items.reduce((x,i)=>x+i.qty,0),0);
+ const qty=docs.reduce((a,d)=>a+d.items.reduce((x,i)=>x+(+i.qty||0),0),0);
+ const prev=month?prevUnpaid(cid,month):0,paid=month?monthPaid(cid,month):0;
+ const labelMonth=month||(docs.length?docs[docs.length-1].date.slice(0,7):thisMonth());
+ const itemRows=docs.reduce((a,d)=>a+Math.max(1,d.items.length),0);
+ const pt=printFontPt(itemRows+docs.length+1);
  const groups=docs.map(d=>{const[,m,day]=d.date.split("-");
-  const rows=d.items.length?d.items.map(i=>`<tr><td>${esc(i.sku)} ${esc(i.name)}</td><td>${+m}月${+day}日</td><td></td><td>${i.qty} ${esc(i.unit)}</td><td class="right">${money(i.price)}</td><td class="right">${money(i.qty*i.price)}</td><td></td></tr>`).join("")
+  const rows=d.items.length?d.items.map(i=>`<tr><td>${esc(i.sku)}　${esc(i.name)}</td><td></td><td class="right">${i.cases||""}</td><td class="right">${(+i.qty).toLocaleString()} ${esc(i.unit||"")}</td><td class="right">${money(i.price)}</td><td class="right">${money(i.qty*i.price)}</td><td>${esc(i.remark||i.note||"")}</td></tr>`).join("")
   :`<tr><td colspan="7">歷史出貨（無品項明細）</td></tr>`;
-  return `<tr class="grouprow"><td colspan="7">出貨單號：${esc(d.id)}　發票：＿＿＿＿　日期：${+m}月${+day}日　淨額：${money(d.net)}　${d.tax?`稅額：${money(d.tax)}`:"不計稅額"}　小計：${money(d.total)}</td></tr>${rows}`}).join("");
- $("#printArea").innerHTML=`${printHead("請款明細表")}
- <p>客戶名稱：<b>${esc(cid)} ${esc(c.name)}</b>　結帳月份：<b>${rocMonth(billMonth)}</b>　電話：${esc(c.tel||"")}<br>
- 地址：${esc(c.addr||"")}　統編：${esc(c.taxId||"")}　傳真：${esc(c.fax||"")}</p>
- <table class="ptable"><tr><th>產品名稱</th><th>出貨日期</th><th>件數</th><th>數量</th><th class="right">單價</th><th class="right">金額</th><th>備註</th></tr>
- ${groups}
- <tr class="totalrow"><td colspan="3">出貨數量 ${qty}</td><td colspan="4" class="right">出貨金額 ${money(net)}　出貨稅額 ${money(tax)}　出貨總計 ${money(total)}</td></tr></table>
+  return `<tr class="grouprow"><td colspan="7">出貨單：${esc(d.id)}　　發票：${esc(d.invoice||"")}　　日期：${+m}月${+day}日　淨額：$${money(d.net)}　${d.tax?`外加稅額：$${money(d.tax)}`:"不計稅額"}　小計：$${money(d.total)}</td></tr>${rows}`}).join("");
+ $("#printArea").innerHTML=`<div class="print-doc" style="font-size:${pt}pt">${printHead("請款明細表")}
+ <table class="pinfo"><tr><td>客戶名稱：<b>${esc(cid)}　${esc(c.name)}</b></td><td>結帳月份：<b>${rocMonth(labelMonth)}</b></td><td>電話：${esc(c.tel||"")}</td></tr>
+ <tr><td>客戶地址：${esc(c.addr||"")}</td><td>統編：${esc(c.taxId||"")}</td><td>傳真：${esc(c.fax||"")}</td></tr></table>
+ <table class="ptable"><thead><tr><th>產品名稱</th><th>出貨日期</th><th class="right">件數</th><th class="right">數量</th><th class="right">單價</th><th class="right">金額</th><th>備註</th></tr></thead>
+ <tbody>${groups}
+ <tr class="totalrow"><td colspan="3">出貨數量 ${qty.toLocaleString()}</td><td colspan="4" class="right">出貨金額：$${money(net)}　出貨稅額：$${money(tax)}　出貨總計：$${money(total)}</td></tr></tbody></table>
  <div class="sumgrid">
- <table><tr><th colspan="2">本月應收金額</th></tr>
+ <table><tr><th colspan="2">本 月 應 收 金 額</th></tr>
  <tr><td>出貨金額</td><td class="right">${money(net)}</td></tr><tr><td>出貨稅額</td><td class="right">${money(tax)}</td></tr>
- <tr><td>前期未收</td><td class="right">${money(prev)}</td></tr><tr><td>其他應收</td><td class="right"></td></tr>
+ <tr><td>前期未收</td><td class="right">${month?money(prev):""}</td></tr><tr><td>其他應收</td><td class="right"></td></tr>
  <tr><td><b>應收合計</b></td><td class="right"><b>${money(prev+total)}</b></td></tr></table>
- <table class="redprint"><tr><th colspan="2">本月應扣金額</th></tr>
+ <table class="redprint"><tr><th colspan="2">本 月 應 扣 金 額</th></tr>
  <tr><td>退貨金額</td><td class="right"></td></tr><tr><td>退貨稅額</td><td class="right"></td></tr>
  <tr><td>折讓金額</td><td class="right"></td></tr><tr><td>其他應扣</td><td class="right"></td></tr>
  <tr><td><b>應扣金額</b></td><td class="right"></td></tr></table>
  <table class="redprint"><tr><th colspan="2">現金／票據已收金額</th></tr>
  <tr><td>支票收款</td><td class="right"></td></tr><tr><td>現金收款</td><td class="right">${paid?money(paid):""}</td></tr>
  <tr><td>其他收款</td><td class="right"></td></tr><tr><td>前期預收</td><td class="right"></td></tr>
- <tr><td><b>合計應收</b></td><td class="right"><b>${money(prev+total-paid)}</b></td></tr></table></div>
- <div class="sign"><span>收款人員：＿＿＿＿＿＿</span><span>客戶簽收：＿＿＿＿＿＿</span></div><div class="pageno">第 1 頁</div>`;
+ <tr><td><b>合計應收</b></td><td class="right"><b class="bluetext">$${money(prev+total-paid)}</b></td></tr></table></div>
+ <table class="signtable"><tr><td style="width:12%">收款<br>人員</td><td style="width:38%"></td><td style="width:12%">客戶<br>簽收</td><td></td></tr></table>
+ <div class="pageno">第 1 頁</div></div>`;
  window.print()}
+// ===== 貨櫃運輸盤點 =====
+let contId=null,contGroup="owner";
+const CONT_TYPES={"20":{name:"20呎",cap:33},"40":{name:"40呎",cap:67},"40HQ":{name:"40呎高櫃",cap:76}};
+const CONT_STATUS=["準備中","裝櫃中","運輸中","已到港","分貨中","已完成"];
+const ITEM_STATUS=["待測量","已測量","已裝櫃","運輸中","已到港","已分貨","已交付"];
+function contById(id){return (S.containers||[]).find(c=>c.id===id)}
+function itemCbm(i){return (+i.l||0)*(+i.w||0)*(+i.h||0)/1e6*(+i.boxes||0)}
+function contStats(c){const cbm=c.items.reduce((a,i)=>a+itemCbm(i),0);
+ const kg=c.items.reduce((a,i)=>a+(+i.weight||0)*(+i.boxes||0),0);
+ const boxes=c.items.reduce((a,i)=>a+(+i.boxes||0),0);
+ const cap=+c.capacity||CONT_TYPES[c.type].cap;
+ return{cbm,kg,boxes,cap,rate:cap?cbm/cap*100:0,remain:cap-cbm}}
+function addContainer(){const name=$("#ctName").value.trim()||("貨櫃 "+today());
+ const type=$("#ctType").value,eta=$("#ctEta").value;
+ const c={id:"CT"+Date.now(),name,type,capacity:CONT_TYPES[type].cap,eta,status:"準備中",items:[]};
+ S.containers.push(c);save();contId=c.id;render()}
+function openContainer(id){contId=id;render();window.scrollTo(0,0)}
+function deleteContainer(id){const c=contById(id);if(!confirm(`刪除貨櫃「${c.name}」和裡面 ${c.items.length} 項貨？`))return;
+ S.containers=S.containers.filter(x=>x.id!==id);contId=null;save();render()}
+function setContField(id,field,val){const c=contById(id);c[field]=field==="capacity"?parseFloat(val)||c.capacity:val;save();render()}
+function fillContMemory(){const name=$("#ciName").value.trim();if(!name)return;
+ let found=null;
+ for(const c of S.containers)for(const i of c.items)if(i.name===name&&(i.l||i.w||i.h))found=i;
+ const p=S.products.find(x=>x.name===name||x.sku===name);
+ if(p){$("#ciSku").value=p.sku;$("#ciCat").value=category(p)}
+ if(found){$("#ciL").value=found.l||"";$("#ciW").value=found.w||"";$("#ciH").value=found.h||"";
+  $("#ciWeight").value=found.weight||"";$("#ciPerBox").value=found.perBox||"";
+  $("#ciHint").textContent="已自動帶入上次測量的尺寸，不用重測（可修改）"}}
+function addContItem(){const c=contById(contId);
+ const name=$("#ciName").value.trim();if(!name)return alert("請輸入產品名稱");
+ const owner=$("#ciOwner").value;
+ const item={id:"CI"+Date.now(),name,sku:$("#ciSku").value.trim(),owner,
+  ownerName:owner==="self"?"自家":((clientById(owner)||{}).name||owner),
+  cat:$("#ciCat").value,boxes:parseFloat($("#ciBoxes").value)||0,perBox:parseFloat($("#ciPerBox").value)||0,
+  l:parseFloat($("#ciL").value)||0,w:parseFloat($("#ciW").value)||0,h:parseFloat($("#ciH").value)||0,
+  weight:parseFloat($("#ciWeight").value)||0,fragile:$("#ciFragile").checked,heavy:$("#ciHeavy").checked,
+  status:$("#ciStatus").value,stocked:false};
+ c.items.push(item);save();render()}
+function deleteContItem(itemId){const c=contById(contId);
+ if(!confirm("刪除這一項貨？"))return;c.items=c.items.filter(i=>i.id!==itemId);save();render()}
+function setItemStatus(itemId,st){const c=contById(contId);const i=c.items.find(x=>x.id===itemId);
+ i.status=st;save();render()}
+function toggleDelivered(itemId,checked){const c=contById(contId);const i=c.items.find(x=>x.id===itemId);
+ i.status=checked?"已交付":"已到港";save();render()}
+function stockInItem(itemId){const c=contById(contId);const i=c.items.find(x=>x.id===itemId);
+ const qty=(+i.boxes||0)*(+i.perBox||0);
+ if(!qty)return alert("箱數或每箱數量是 0，請先確認數量");
+ let p=S.products.find(x=>(i.sku&&x.sku===i.sku)||x.name===i.name);
+ if(!p){if(!confirm(`產品庫裡沒有「${i.name}」，要建立新產品並入庫 ${qty} 個嗎？`))return;
+  const sku=prompt("新產品編號：",i.sku||"");if(!sku)return;
+  p={sku,name:i.name,unit:"個",stock:0,safety:null,lastPrice:0};S.products.push(p)}
+ p.stock=(p.stock||0)+qty;i.stocked=true;i.status="已交付";save();
+ alert(`已入庫：${p.sku} ${p.name} +${qty}，目前庫存 ${p.stock}`);render()}
+function contItemRows(c,items){
+ return items.map(i=>`<tr><td><b>${esc(i.name)}</b>${i.sku?`<br><span class="muted">${esc(i.sku)}</span>`:""}
+ ${i.fragile?' <span class="tag low">易碎</span>':""}${i.heavy?' <span class="tag warn">重貨</span>':""}</td>
+ <td>${esc(i.ownerName)}</td><td>${esc(i.cat)}</td>
+ <td class="right">${i.boxes} 箱${i.perBox?`<br><span class="muted">每箱 ${i.perBox}</span>`:""}</td>
+ <td>${i.l}×${i.w}×${i.h} cm<br><span class="muted">每箱 ${i.weight} kg</span></td>
+ <td class="right"><b>${itemCbm(i).toFixed(3)}</b> CBM<br><span class="muted">${((+i.weight||0)*(+i.boxes||0)).toFixed(1)} kg</span></td>
+ <td><select onchange="setItemStatus('${i.id}',this.value)">${ITEM_STATUS.map(s=>`<option ${s===i.status?"selected":""}>${s}</option>`).join("")}</select></td>
+ <td><label><input type="checkbox" style="width:26px;height:26px;vertical-align:middle" ${i.status==="已交付"?"checked":""} onchange="toggleDelivered('${i.id}',this.checked)"> 已交付</label><br>
+ ${i.owner==="self"&&!i.stocked?`<button class="small green" onclick="stockInItem('${i.id}')">自家貨入庫</button>`:""}
+ ${i.stocked?'<span class="tag">已入庫</span>':""}
+ <button class="small red" onclick="deleteContItem('${i.id}')">刪除</button></td></tr>`).join("")}
+function renderContainers(){
+ if(!S.containers)S.containers=[];
+ const c=contId?contById(contId):null;
+ if(!c){
+  $("#app").innerHTML=`<div class="card"><h2>貨櫃運輸盤點</h2>
+  <p class="muted">一櫃一頁：測量尺寸、算材積、看裝櫃率、到港分貨。</p>
+  <div class="row"><input id="ctName" placeholder="貨櫃名稱（例：2026年1月櫃）" style="font-size:20px;width:min(360px,100%)">
+  <select id="ctType" style="font-size:20px">${Object.entries(CONT_TYPES).map(([k,v])=>`<option value="${k}">${v.name}（約 ${v.cap} CBM）</option>`).join("")}</select>
+  <label>預計到港：<input type="date" id="ctEta"></label>
+  <button class="green" style="font-size:22px;padding:16px 26px" onclick="addContainer()">＋ 新增貨櫃</button></div></div>
+  ${S.containers.length?S.containers.map(x=>{const s=contStats(x);return `<div class="card"><div class="row space">
+   <h3 style="margin:0">${esc(x.name)}　<span class="tag">${CONT_TYPES[x.type].name}</span> <span class="tag warn">${esc(x.status)}</span></h3>
+   <div class="row"><button onclick="openContainer('${x.id}')">打開盤點</button>
+   <button class="small red" onclick="deleteContainer('${x.id}')">刪除</button></div></div>
+   <p>預計到港：${x.eta||"—"}　共 ${x.items.length} 項／${s.boxes} 箱　材積 ${s.cbm.toFixed(2)} / ${s.cap} CBM　裝櫃率 <b class="bluetext">${s.rate.toFixed(1)}%</b>　總重 ${s.kg.toFixed(0)} kg</p>
+   <div style="background:#e8eef3;border-radius:8px;height:26px"><div style="background:${s.rate>100?"#c0392b":"#16834a"};height:26px;border-radius:8px;width:${Math.min(100,s.rate)}%"></div></div></div>`}).join("")
+  :'<div class="card">還沒有貨櫃，在上面新增第一櫃。</div>'}`;
+  return}
+ const s=contStats(c);
+ const groups=new Map();
+ for(const i of c.items){const k=contGroup==="owner"?i.ownerName:i.cat;
+  if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i)}
+ const catNames=[...CATS.map(x=>x[0]),"其他"];
+ $("#app").innerHTML=`<div class="card"><div class="row space"><h2 style="margin:0">${esc(c.name)}</h2>
+ <button class="secondary" onclick="contId=null;render()">回貨櫃列表</button></div>
+ <div class="row mt"><span class="tag" style="font-size:18px">${CONT_TYPES[c.type].name}</span>
+ <label>狀態：<select onchange="setContField('${c.id}','status',this.value)">${CONT_STATUS.map(x=>`<option ${x===c.status?"selected":""}>${x}</option>`).join("")}</select></label>
+ <label>預計到港：<input type="date" value="${c.eta||""}" onchange="setContField('${c.id}','eta',this.value)"></label>
+ <label>櫃子容積 CBM：<input type="number" step="0.1" value="${c.capacity}" onchange="setContField('${c.id}','capacity',this.value)"></label></div>
+ <p style="font-size:22px">總材積 <b>${s.cbm.toFixed(2)} CBM</b>／${s.cap} CBM　裝櫃率 <b class="${s.rate>100?"redtext":"bluetext"}">${s.rate.toFixed(1)}%</b>
+ 　剩餘空間 <b>${s.remain.toFixed(2)} CBM</b>　總重 <b>${s.kg.toFixed(0)} kg</b>　共 ${s.boxes} 箱</p>
+ <div style="background:#e8eef3;border-radius:8px;height:30px"><div style="background:${s.rate>100?"#c0392b":"#16834a"};height:30px;border-radius:8px;width:${Math.min(100,s.rate)}%"></div></div>
+ ${s.rate>100?'<p class="redtext">⚠ 已超過櫃子容積，裝不下，請減少貨量或換大櫃。</p>':""}
+ <div class="row mt"><button class="orange" onclick="printLoadingList()">列印裝櫃清單（疊櫃順序）</button>
+ <button class="orange" onclick="printDistribution()">列印分貨清單（依客戶）</button></div></div>
+ <div class="card"><h3>＋ 新增一項貨</h3>
+ <div class="row">
+ <input id="ciName" list="prodNames" placeholder="產品名稱（可選產品庫或手打）" style="width:min(380px,100%);font-size:20px" onchange="fillContMemory()">
+ <datalist id="prodNames">${S.products.map(p=>`<option value="${esc(p.name)}">${esc(p.sku)}</option>`).join("")}</datalist>
+ <input id="ciSku" placeholder="編號" style="width:150px">
+ <select id="ciOwner" style="font-size:20px"><option value="self">自家</option>${S.clients.map(x=>`<option value="${esc(x.id)}">代購：${esc(x.id)} ${esc(x.name)}</option>`).join("")}</select>
+ <select id="ciCat">${catNames.map(x=>`<option>${x}</option>`).join("")}</select></div>
+ <div class="row mt">
+ <label>箱數 <input type="number" id="ciBoxes" min="0" step="any"></label>
+ <label>每箱數量 <input type="number" id="ciPerBox" min="0" step="any"></label>
+ <label>長 cm <input type="number" id="ciL" min="0" step="any"></label>
+ <label>寬 cm <input type="number" id="ciW" min="0" step="any"></label>
+ <label>高 cm <input type="number" id="ciH" min="0" step="any"></label>
+ <label>每箱重量 kg <input type="number" id="ciWeight" min="0" step="any"></label></div>
+ <div class="row mt">
+ <label style="font-size:20px"><input type="checkbox" id="ciFragile" style="width:26px;height:26px;vertical-align:middle"> 易碎</label>
+ <label style="font-size:20px"><input type="checkbox" id="ciHeavy" style="width:26px;height:26px;vertical-align:middle"> 重貨</label>
+ <label>狀態 <select id="ciStatus">${ITEM_STATUS.map(x=>`<option>${x}</option>`).join("")}</select></label>
+ <button class="green" style="font-size:22px;padding:16px 30px" onclick="addContItem()">加入這一櫃</button></div>
+ <p class="muted" id="ciHint">同一個產品下次新增，尺寸重量會自動帶出來，不用重測。</p></div>
+ <div class="card"><div class="row space"><h3 style="margin:0">貨品清單（${c.items.length} 項）</h3>
+ <div class="tabs" style="margin:0"><button class="${contGroup==="owner"?"active":""}" onclick="contGroup='owner';render()">依客戶分組</button>
+ <button class="${contGroup==="cat"?"active":""}" onclick="contGroup='cat';render()">依分類分組</button></div></div>
+ ${c.items.length?[...groups.entries()].map(([k,items])=>{
+   const gb=items.reduce((a,i)=>a+(+i.boxes||0),0),gc=items.reduce((a,i)=>a+itemCbm(i),0),gk=items.reduce((a,i)=>a+(+i.weight||0)*(+i.boxes||0),0);
+   return `<h4 style="font-size:22px;margin:18px 0 6px">${esc(k)}　<span class="muted">${items.length} 項／${gb} 箱／${gc.toFixed(2)} CBM／${gk.toFixed(0)} kg</span></h4>
+   <table><tr><th>產品</th><th>歸屬</th><th>分類</th><th class="right">箱數</th><th>箱尺寸／重量</th><th class="right">材積</th><th>狀態</th><th></th></tr>
+   ${contItemRows(c,items)}</table>`}).join("")
+ :"<p>這一櫃還沒有貨，在上面新增。</p>"}</div>`}
+function loadingOrder(items){return [...items].sort((a,b)=>{
+ const rank=i=>i.heavy?0:(i.fragile?2:1);
+ return rank(a)-rank(b)||a.ownerName.localeCompare(b.ownerName)||itemCbm(b)-itemCbm(a)})}
+function printLoadingList(){const c=contById(contId),s=contStats(c),items=loadingOrder(c.items);
+ const pt=printFontPt(items.length+2);
+ $("#printArea").innerHTML=`<div class="print-doc" style="font-size:${pt}pt">${printHead("裝櫃清單")}
+ <p><b>${esc(c.name)}</b>　${CONT_TYPES[c.type].name}　預計到港：${c.eta||"—"}　總材積 ${s.cbm.toFixed(2)}／${s.cap} CBM（${s.rate.toFixed(1)}%）　總重 ${s.kg.toFixed(0)} kg　共 ${s.boxes} 箱</p>
+ <p>疊櫃順序：重貨先下、一般貨中間、易碎最後放上面；同客戶的貨集中放。</p>
+ <table class="ptable"><thead><tr><th>順序</th><th>產品</th><th>歸屬</th><th>分類</th><th class="right">箱數</th><th>箱尺寸 cm</th><th class="right">材積 CBM</th><th class="right">重量 kg</th><th>標記</th><th>已裝✓</th></tr></thead><tbody>
+ ${items.map((i,ix)=>`<tr><td>${ix+1}</td><td>${esc(i.sku)} ${esc(i.name)}</td><td>${esc(i.ownerName)}</td><td>${esc(i.cat)}</td>
+ <td class="right">${i.boxes}</td><td>${i.l}×${i.w}×${i.h}</td><td class="right">${itemCbm(i).toFixed(3)}</td>
+ <td class="right">${((+i.weight||0)*(+i.boxes||0)).toFixed(1)}</td><td>${i.heavy?"重貨":i.fragile?"易碎":""}</td><td></td></tr>`).join("")}
+ </tbody></table><div class="pageno">第 1 頁</div></div>`;window.print()}
+function printDistribution(){const c=contById(contId),s=contStats(c);
+ const groups=new Map();
+ for(const i of c.items){if(!groups.has(i.ownerName))groups.set(i.ownerName,[]);groups.get(i.ownerName).push(i)}
+ const pt=printFontPt(c.items.length+groups.size*2);
+ $("#printArea").innerHTML=`<div class="print-doc" style="font-size:${pt}pt">${printHead("分貨清單")}
+ <p><b>${esc(c.name)}</b>　${CONT_TYPES[c.type].name}　到港日：${c.eta||"—"}　共 ${s.boxes} 箱／${s.cbm.toFixed(2)} CBM</p>
+ ${[...groups.entries()].map(([k,items])=>{const gb=items.reduce((a,i)=>a+(+i.boxes||0),0);
+  return `<table class="ptable" style="margin-bottom:8px"><thead><tr><th colspan="6">${esc(k)}　共 ${gb} 箱</th></tr>
+  <tr><th>產品</th><th>分類</th><th class="right">箱數</th><th class="right">每箱數量</th><th class="right">總數量</th><th>已交付✓</th></tr></thead><tbody>
+  ${items.map(i=>`<tr><td>${esc(i.sku)} ${esc(i.name)}</td><td>${esc(i.cat)}</td><td class="right">${i.boxes}</td>
+  <td class="right">${i.perBox||""}</td><td class="right">${(+i.boxes||0)*(+i.perBox||0)||""}</td><td>${i.status==="已交付"?"✓":""}</td></tr>`).join("")}
+  </tbody></table>`}).join("")}
+ <table class="signtable"><tr><td style="width:12%">分貨<br>人員</td><td style="width:38%"></td><td style="width:12%">客戶<br>簽收</td><td></td></tr></table>
+ <div class="pageno">第 1 頁</div></div>`;window.print()}
+
 function renderSettings(){const s=S.settings;
  $("#app").innerHTML=`<div class="card"><h2>公司抬頭設定</h2>
  ${[["company","公司名稱"],["address","地址"],["tel","電話"],["fax","傳真"],["taxId","統一編號"]].map(([k,n])=>`<p><label>${n}：<input style="width:min(520px,90%)" value="${esc(s[k])}" onchange="S.settings.${k}=this.value;save()"></label></p>`).join("")}
@@ -293,7 +634,7 @@ function exportBackup(){const blob=new Blob([JSON.stringify(S,null,2)],{type:"ap
 function importBackup(input){const f=input.files[0];if(!f)return;
  if(!confirm("匯入備份會覆蓋目前全部資料，確定要匯入嗎？")){input.value="";return}
  const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);
-  if(!data.clients||!data.products)throw new Error("格式不符");S=data;save();alert("匯入完成");go("home")}
+  if(!data.clients||!data.products)throw new Error("格式不符");S=data;normalizeState();save();alert("匯入完成");go("home")}
   catch(e){alert("匯入失敗：不是正確的備份檔")}input.value=""};r.readAsText(f)}
 render();
 </script>
