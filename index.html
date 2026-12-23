@@ -3,14 +3,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>工廠出貨管理系統</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:#f4f6f8;color:#17202a;font-size:18px}
+*{box-sizing:border-box}body{margin:0;overflow-x:hidden;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:#f4f6f8;color:#17202a;font-size:18px}
 header{background:#123c5f;color:#fff;padding:14px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 header h1{font-size:26px;margin:0;margin-right:auto}
 button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:12px 18px;background:#1673b8;color:#fff;font-weight:700}
 button:hover{filter:brightness(1.08)}button.secondary{background:#e8eef3;color:#123c5f}button.green{background:#16834a}button.red{background:#c0392b}button.orange{background:#d97706}button.small{padding:7px 12px;font-size:16px}
 nav{display:flex;gap:10px;flex-wrap:wrap;padding:14px 20px;background:#fff;border-bottom:2px solid #d8e0e7;position:sticky;top:0;z-index:5}
 nav button{background:#e8eef3;color:#123c5f;font-size:20px;padding:14px 22px}nav button.active{background:#123c5f;color:#fff}
-main{padding:20px;max-width:1500px;margin:auto}
+main{padding:20px;max-width:1720px;margin:auto;overflow-x:hidden}
 .card{background:#fff;border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 2px 8px #0001}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
 .bigbtn{font-size:30px;padding:34px 16px;border-radius:16px}
@@ -29,15 +29,28 @@ a{color:#075da8;font-weight:700;cursor:pointer}
 #printArea{display:none}
 @media(max-width:760px){body{font-size:16px}main{padding:12px}header h1{font-size:22px}.bigbtn{font-size:24px;padding:24px 10px}table{display:block;overflow-x:auto;white-space:nowrap}}
 
-.orderlayout{display:grid;grid-template-columns:minmax(0,1fr) 470px;grid-template-areas:"prod panel";gap:16px;align-items:start}
-.orderpanel{grid-area:panel;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;border:3px solid #1673b8;box-shadow:0 4px 18px rgba(18,60,95,.18)}
-.prodcard{grid-area:prod;min-width:0}
+.orderlayout{display:grid;grid-template-columns:minmax(0,42fr) minmax(560px,58fr);grid-template-areas:"prod panel";gap:16px;align-items:start}
+.orderpanel{grid-area:panel;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;overflow-x:hidden;min-width:0;border:3px solid #1673b8;box-shadow:0 4px 18px rgba(18,60,95,.18)}
+.prodcard{grid-area:prod;min-width:0;overflow-x:hidden}
+.prodcard table{font-size:15px;table-layout:fixed;width:100%}.prodcard th,.prodcard td{padding:8px 6px;word-break:break-word}.prodcard th:nth-child(1),.prodcard td:nth-child(1){width:22%}.prodcard th:nth-child(3),.prodcard td:nth-child(3){width:11%}.prodcard th:nth-child(4),.prodcard td:nth-child(4){width:24%}.prodcard th:nth-child(5),.prodcard td:nth-child(5){width:27%}.prodcard button.small{padding:7px 9px;font-size:15px;white-space:nowrap}
+.oitem{border-bottom:1px solid #dde5eb;padding:12px 2px}
+.oitem-name{font-weight:700;font-size:18px;line-height:1.35;word-break:break-word}
+.oitem-name .muted{font-weight:400;font-size:15px}
+.oitem-ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:9px}
+.oitem-ctl label{display:flex;align-items:center;gap:6px;font-size:16px;color:#41505e}
+.oitem-ctl input[type=number]{width:104px;font-size:18px;padding:9px}
+.oitem-amt{margin-left:auto;font-size:19px;font-weight:800;text-align:right;white-space:nowrap}
+.oitem-del{white-space:nowrap}
+.oitem-remark{width:100%;margin-top:9px;padding:8px;font-size:15px}
+.orderpanel .row label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%}
+.orderpanel .row input,.orderpanel .row select{max-width:100%}
+.orderpanel .remarkinput{flex:1;min-width:180px}
 .orderpanel.flash{animation:orderflash .9s ease}
 @keyframes orderflash{0%{background:#fff3cd;box-shadow:0 0 0 6px #f0c75e}100%{background:#fff;box-shadow:0 4px 18px rgba(18,60,95,.18)}}
 .qtybadge{display:inline-block;background:#d97706;color:#fff;border-radius:999px;padding:3px 13px;font-size:17px;font-weight:800;vertical-align:middle}
 .tag.inorder{background:#d9f2e2;color:#146c2e;font-weight:800}
-.orderpanel table{font-size:16px}.orderpanel input[type=number]{width:76px;font-size:17px;padding:7px}
-@media(max-width:1100px){.orderlayout{grid-template-columns:minmax(0,1fr);grid-template-areas:"panel" "prod"}.orderpanel{top:0;z-index:20;max-height:48vh}}
+
+@media(max-width:1100px){.orderlayout{grid-template-columns:minmax(0,1fr);grid-template-areas:"panel" "prod"}.orderpanel{top:0;z-index:20;max-height:55vh;min-width:0}}
 @page{size:A4;margin:8mm}
 @media print{body{background:#fff}header,nav,main{display:none!important}#printArea{display:block;font-size:11pt;color:#000;line-height:1.15}
 .print-head{text-align:center;position:relative;margin-bottom:4px}.print-head h2{margin:0;font-size:16pt}.print-head p{margin:1px;font-size:9.5pt}
@@ -211,14 +224,17 @@ function renderOrder(){if(!order)startOrder(view==="orderQuote"?"quote":"ship");
  :'<p class="muted">點上方分類（例如「這個客戶常買」「加熱器」）或搜尋，就會展開產品表。訂單在右邊／上方，選產品時一直看得到。</p>'}
  <div class="row mt"><a onclick="manualItem()">手動加一項（產品表沒有的才用）</a></div></div>
  <div class="card orderpanel${lastAdded?" flash":""}" id="orderPanel"><h3 style="margin-top:0">目前訂單 <span class="qtybadge">${itemCount} 項・共 ${qtyTotal} 件</span></h3>
- ${order.items.length?`<table><tr><th>名稱</th><th>數量</th><th>單價</th><th class="right">金額</th><th></th></tr>
- ${order.items.map((i,ix)=>`<tr><td>${esc(i.name)}<br><span class="muted">${esc(i.sku)} ${esc(i.unit)}</span><br><input placeholder="品項備註" style="width:130px;padding:6px;font-size:15px" value="${esc(i.remark||"")}" onchange="order.items[${ix}].remark=this.value">${i.priceChanged?`<br><label><input type="checkbox" ${i.savePrice?"checked":""} onchange="order.items[${ix}].savePrice=this.checked"> 存為這個客戶的專屬價</label>`:''}</td>
- <td><input type="number" min="0" step="any" value="${i.qty}" onchange="order.items[${ix}].qty=parseFloat(this.value)||0;render()"></td>
- <td><input type="number" min="0" step="any" value="${i.price}" onchange="changeItemPrice(${ix},this.value)"></td>
- <td class="right"><b>${money(i.qty*i.price)}</b></td><td><button class="small red" onclick="order.items.splice(${ix},1);render()">刪除</button></td></tr>`).join("")}</table>`
+ ${order.items.length?order.items.map((i,ix)=>`<div class="oitem">
+ <div class="oitem-name">${esc(i.name)} <span class="muted">${esc(i.sku)} ${esc(i.unit)}</span></div>
+ <div class="oitem-ctl"><label>數量 <input type="number" min="0" step="any" value="${i.qty}" onchange="order.items[${ix}].qty=parseFloat(this.value)||0;render()"></label>
+ <label>單價 <input type="number" min="0" step="any" value="${i.price}" onchange="changeItemPrice(${ix},this.value)"></label>
+ <span class="oitem-amt">${money(i.qty*i.price)}</span>
+ <button class="small red oitem-del" onclick="order.items.splice(${ix},1);render()">刪除</button></div>
+ <input class="oitem-remark" placeholder="品項備註" value="${esc(i.remark||"")}" onchange="order.items[${ix}].remark=this.value">
+ ${i.priceChanged?`<label style="display:block;margin-top:7px"><input type="checkbox" ${i.savePrice?"checked":""} onchange="order.items[${ix}].savePrice=this.checked"> 存為這個客戶的專屬價</label>`:''}</div>`).join("")
  :'<p class="muted">尚未加入產品。點左邊分類展開產品表，按「＋加入」，品項會馬上出現在這裡。</p>'}
  <div class="row mt"><label>日期：<input type="date" value="${order.date}" onchange="order.date=this.value"></label></div>
- <div class="row mt"><label>備註：<input placeholder="整張單備註" style="width:240px" value="${esc(order.remark||"")}" onchange="order.remark=this.value"></label></div>
+ <div class="row mt"><label>備註：<input class="remarkinput" placeholder="整張單備註" value="${esc(order.remark||"")}" onchange="order.remark=this.value"></label></div>
  <div class="row mt"><label>稅別：<select onchange="order.taxMode=this.value;render()">
  <option value="exclusive" ${order.taxMode==="exclusive"?"selected":""}>未稅＋5% 稅</option>
  <option value="inclusive" ${order.taxMode==="inclusive"?"selected":""}>含稅價</option>
